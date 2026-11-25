@@ -16,7 +16,7 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 
 | Doc | What's in it |
 | --- | --- |
-| [docs/plan.md](docs/plan.md) | Full build plan for 25 Nov to 31 Dec 2026 (source of truth) |
+| [docs/plan.md](docs/plan.md) | Full build plan for 25 Nov to 24 Dec 2026 (source of truth) |
 | [docs/stages.md](docs/stages.md) | Build stages, deliverables, and which stages use the orchestration and branch tags |
 | [docs/architecture.md](docs/architecture.md) | Components, data flow, storage |
 | [docs/data-sources.md](docs/data-sources.md) | Feed URLs, update cadence, schema notes, licences |

@@ -1,4 +1,8 @@
-# GRT / ION real-time transit pipeline — 25 Nov–31 Dec 2026 build plan
+# GRT / ION real-time transit pipeline — 25 Nov–24 Dec 2026 build plan
+
+## Timeline change (Nov 25, 2026)
+
+The timeline was compressed to finish by **24 December 2026**, not 31 December. Work is front-loaded: about 20–25 hours per week from 25 November through 8 December, so Stages 1–4 (scaffold and fetch CLI, ingest core, tests/CI, API, and the live map) land before finals. 9–23 December stays light (polish, tests, docs, README, the dashboard, and the 20 December static refresh). Wrap-up is 23–24 December: a demo, README metrics measured from real data, and resume-bullet finalization. The gradient-boosted model remains a stretch goal because the dataset will still be small (at most about four weeks).
 
 ## Problem and solution
 
@@ -22,7 +26,7 @@ For Aaron Dutta (UW Honours Math co-op, first year), targeting SWE internships f
 
 Peer references (from `/workspace/rs3/projects.md`): Aarjav Patni at Voltra (Python API in front of an S3-backed ETL pipeline, 200k+ records/day; Argo CD cut deploys from 20 hours to 5 minutes); Dylan Snelgrove at Cisco/Splunk (pipeline-failure triage, test pass rate 78% → 93%); Aarjav's Flux (streaming pipeline 1 → 13 img/s, measured latency/throughput/memory).
 
-**Window: start today, Wednesday 25 November 2026; finish before 1 January 2027.** This is about five weeks, not a Winter-term project. Winter lectures start 11 January 2027 and are out of scope except for a launch re-post.
+**Window: start today, Wednesday 25 November 2026; finish by Thursday 24 December 2026.** This is about four weeks, not a Winter-term project and not a run through 31 December. Winter lectures start 11 January 2027 and are out of scope except for a launch re-post.
 
 **Do not invent production numbers.** Every count and byte size below was measured from live fetches on Wednesday 25 November 2026, about 1:58–2:00 PM America/Toronto, unless marked unverified.
 
@@ -46,19 +50,19 @@ Official UW dates ([Important Dates](https://uwaterloo.ca/important-dates/underg
 
 Aaron turns 18 on 22 December 2026 — keep that day light. His personal exam timetable inside 10–23 December is unverified; treat those dates as exam-busy until he knows otherwise.
 
-Hour budget is uneven: moderate while classes are on, **light during study day and exams**, **heavier 21–31 December** once exams are done and winter break starts (campus is closed 24–31 December).
+Hour budget is front-loaded: **about 20–25 hours per week from 25 November through 8 December** while classes are still on and there is free time, **light during study day and exams (9–23 December)**, and a **wrap-up on 23–24 December**. Campus is closed 24–31 December; the project ends on the 24th, with no 25–31 December work block.
 
 ---
 
-## Critical path: start recording today
+## Critical path: keep recording, then backfill
 
 There is **no public full-resolution historical GRT GTFS-rt archive**. The delay model, replay tests, and held-out evaluation all depend on raw snapshots you collect yourself.
 
-**Today (25 November 2026), before any other feature work:** run a recorder that fetches the five official GTFS-rt endpoints on the observed ~30-second cycle, writes immutable `.pb` files plus the fetch time, and stays up 24/7 (tmux, systemd, or a small always-on box). A simple Python loop is enough. If the machine sleeps, you lose training data you cannot get back.
+**Stage 0 is done (25 November 2026, afternoon).** The recorder writes immutable `.pb.gz` files on a 15-second cycle and must stay up 24/7. The primary archive is on the always-on box at `/workspace/grt-archive` (restart loop included). Aaron's Mac LaunchAgent `local.grt.recorder` is the backup. Do not stop either. If the box heartbeat in `heartbeat.json` is more than two minutes old, restart the recorder before any feature work.
 
-When the join/realized-arrival logic lands in the next block, **replay this archive** to backfill labels from 25 November onward. If the recorder only starts when the processor is finished, you throw away the first week.
+When the join/realized-arrival logic lands in Week 1 (see §9), **replay this archive** to backfill labels from 25 November onward. Copy `/workspace/grt-archive` to the Mac or the eventual host **before that backfill**, so the processor sees the full box archive, not only the Mac backup. If the recorder had only started when the processor was finished, you would have thrown away the first week.
 
-The bus static GTFS in the 25 November sample only covers service through **20 December 2026**. A daily auto-refresh (and an expiry alert) must be in place before that date, or joins will break when GRT publishes the next schedule window. See §1.2 and Block 4.
+The bus static GTFS in the 25 November sample only covers service through **20 December 2026**. A daily auto-refresh (and an expiry alert) must be in place before that date — it is scheduled in Week 1 with the ingest core, and the cutover is confirmed in the 14–20 December block. If it is missing, joins will break when GRT publishes the next schedule window. See §1.2.
 
 ---
 
@@ -176,7 +180,7 @@ This is the same shape as Voltra's "API in front of an ETL pipeline" and Flux's 
 | Tests | pytest, Hypothesis, recorded `.pb` fixtures | Property tests + replay tests are what intern postings mean by tests that gate a build. |
 | CI | GitHub Actions | Lint, unit, property, and replay tests must pass before merge. |
 | Observability | Prometheus + Grafana + structured JSON logs | p50/p99 ingest lag, throughput, entity counts, alert rate. |
-| Deploy | Docker Compose on a small VPS (Hetzner/OVH) or Fly.io/Railway | One compose file for local and prod. A small VPS is usually cheaper once Timescale + Redis + Grafana are running; pick one host in the 21–31 December block and measure cost. |
+| Deploy | Docker Compose on a small VPS (Hetzner/OVH) or Fly.io/Railway | One compose file for local and prod. A small VPS is usually cheaper once Timescale + Redis + Grafana are running; pick one host during the 23–24 December wrap-up and measure cost. |
 
 Out of scope for v1 (see stretch): Kafka, Kubernetes, a public trip planner, native mobile.
 
@@ -184,7 +188,7 @@ Out of scope for v1 (see stretch): Kafka, Kubernetes, a public trip planner, nat
 
 ## 4. Data-quality checks and alerts
 
-Wire the stale-feed and static-expiry rules as soon as the processor exists, and no later than mid-December. Page a webhook (Discord/Slack/email). Log every alert with the feed header timestamp.
+Wire the stale-feed and static-expiry rules as soon as the processor exists (Week 1), and have them paging before classes end on 8 December. Page a webhook (Discord/Slack/email). Log every alert with the feed header timestamp.
 
 - **Stale feed:** `now - header.timestamp` above 90 seconds (tune after you re-measure the cycle).
 - **Missing vehicles:** bus or ION vehicle count drops below a *learned* time-of-day baseline (for example, a 14-day median minus a robust gap). Do not hard-code 156 or 10 — those were one mid-afternoon snapshot. Early in the archive, use a wider tolerance until you have enough days.
@@ -200,7 +204,7 @@ Wire the stale-feed and static-expiry rules as soon as the processor exists, and
 
 ## 5. Testing and CI
 
-Tests gate merge on `main` in GitHub Actions. A failing replay or property test fails the build. Land this during the light exam block, using fixtures already recorded, rather than inventing a heavy feature week in mid-December.
+Tests gate merge on `main` in GitHub Actions. A failing replay or property test fails the build. Land the core suites in Week 2 (2–4 December), using fixtures already recorded, and only fix or extend them during the light exam window.
 
 - **Unit:** protobuf parse, static load, delay join (`predicted_or_realized_unix − scheduled_unix`), stop matching, static version cutover.
 - **Property-based (Hypothesis):** delay identity; join keys are unique per snapshot; upserts are idempotent; a later header timestamp never silently overwrites a raw archive file; time-zone conversion America/Toronto ↔ Unix is reversible for civil times in the feed.
@@ -212,7 +216,7 @@ Tests gate merge on `main` in GitHub Actions. A failing replay or property test 
 
 ## 6. Observability (numbers you will publish)
 
-Instrument the poller and processor. Grafana should be up by the mid-December soft-launch and stay up in production.
+Instrument the poller and processor. A Grafana skeleton should be up by 8 December, polished during exams, and stay up in production.
 
 Must-have metrics (histograms + counters):
 
@@ -230,16 +234,16 @@ Throughput is `entities_ingested_total` over time — report it from Grafana, no
 
 ---
 
-## 7. Delay model — be honest about five weeks of data
+## 7. Delay model — be honest about four weeks of data
 
 **Label (realized delay), not the agency's already-published prediction.** GRT trip updates already give predicted `arrival.time`. The resume-worthy problem is: predict *realized* arrival delay at a stop, then compare against (a) a simple baseline and (b) GRT's own GTFS-rt prediction, on a time-held-out test set.
 
-Even with a recorder starting today, you will have at most about five weeks of raw feeds by 31 December, and clean realized-arrival labels only after the join rule exists (then backfilled by replay). Exam-period and holiday service may not match a normal term week (check GRT's official holiday service page; specific holiday schedules were not verified here). That is a short, seasonally skewed sample. **Do not oversell a model trained only on late November and December.**
+Even with a recorder starting today, you will have at most about four weeks of raw feeds by 24 December, and clean realized-arrival labels only after the join rule exists (then backfilled by replay). Exam-period and holiday service may not match a normal term week (check GRT's official holiday service page; specific holiday schedules were not verified here). That is a short, seasonally skewed sample. **Do not oversell a model trained only on late November and December.**
 
 - **Realized arrival:** define and test a rule (vehicle `current_status = STOPPED_AT` at `stop_id`, or the stop leaving the remaining trip-update list after the predicted time has been stable across snapshots). Record both the inferred arrival and the last GRT prediction.
-- **Split:** by time, never random rows. Example: train on earlier recorded days, test on a later window that still includes in-term weekdays if you have them. Do not use only 24–31 December as the test set — holiday service would inflate or hide errors. Walk-forward if the label count allows it.
+- **Split:** by time, never random rows. Example: train on earlier recorded days, test on a later window that still includes in-term weekdays if you have them. Do not use only holiday dates (from 24 December onward) as the test set — holiday service would inflate or hide errors. Walk-forward if the label count allows it.
 - **v1 goal — baseline:** mean delay for (`route_id`, `stop_id`, time-of-day bucket, weekday/weekend), computed only on the training window. Also report GRT's GTFS-rt prediction as a second baseline. Shipping pipeline metrics plus this MAE comparison is enough for a credible internship bullet.
-- **Stretch — gradient-boosted model:** LightGBM or `sklearn.GradientBoostingRegressor`, with features such as route, stop, scheduled headway, time of day, day of week, recent delay of the same trip and of the previous vehicle on the same route, bus vs ION, and ECCC weather. **Only do this if the baseline already has enough clean labels to walk forward and the GBT beats both the mean baseline and (ideally) GRT's own feed on the held-out window.** If it does not, or if you have only a couple of weeks of clean labels after backfill, skip it and say so in the model card. You can keep recording into January and revisit the GBT after Winter term starts; that is post-deadline work, not required for 31 December.
+- **Stretch — gradient-boosted model:** LightGBM or `sklearn.GradientBoostingRegressor`, with features such as route, stop, scheduled headway, time of day, day of week, recent delay of the same trip and of the previous vehicle on the same route, bus vs ION, and ECCC weather. **Only do this if the baseline already has enough clean labels to walk forward and the GBT beats both the mean baseline and (ideally) GRT's own feed on the held-out window.** If it does not, or if you have only a couple of weeks of clean labels after backfill, skip it and say so in the model card. You can keep recording into January and revisit the GBT after Winter term starts; that is post-deadline work, not required for 24 December.
 - **Metric:** MAE in seconds, overall and sliced by route (especially ION 301 and UW campus buses 9, 13, 19, 30, 31, 201, 202 — *route usefulness for UW is a product choice, not a measured ridership claim*). Also report median AE and a late/early confusion table at a 3- and 5-minute threshold. State the train/test dates and the number of realized arrivals in the card.
 - **Ship:** a versioned artifact (baseline, and GBT only if it earned it), a one-page model card (train window, sample size, MAE vs both baselines, known failure modes including holiday skew), and an API field next to `grt_predicted_delay_seconds`.
 
@@ -248,66 +252,104 @@ Even with a recorder starting today, you will have at most about five weeks of r
 ## 8. Deployment
 
 - Local and prod share the same `docker-compose.yml` (poller, processor, Redis, Timescale, API, Prometheus, Grafana, optional frontend).
-- Production: one small VPS or a Fly.io/Railway project, region close to Ontario, HTTPS, secrets in the host env, daily disk backups of the raw `.pb` archive and the database. Land this in the 21–31 December block, **before 31 December**.
+- Production: one small VPS or a Fly.io/Railway project, region close to Ontario, HTTPS, secrets in the host env, daily disk backups of the raw `.pb` archive and the database. Land this in the 23–24 December wrap-up, **by 24 December**.
 - Retention: keep raw feeds for the whole collection window (they are small: on the order of a mid-afternoon ~280 KB of RT payloads every 30 seconds, which will be lower overnight — *measure actual daily disk*). Compress Timescale chunks older than 14 days; keep rollups.
 - Public site: unofficial-project disclaimer, Region and ECCC attribution as required, no GRT/Region logos.
 - Health: `/health` checks last successful poll age and DB connectivity; that is also a quality alert source.
 
 ---
 
-## 9. Compressed milestones (25 November – 31 December 2026)
+## 9. Front-loaded milestones (25 November – 24 December 2026)
 
-Same scope as the original plan, packed into five date ranges. Hours are estimates that fit around classes and exams, not a quota. If a block slips, cut polish first, then the GBT; never cut the recorder or the 20 December static refresh.
+Same scope as the previous 25 November–31 December plan, compressed to finish on **24 December 2026**. Hours are estimates, not a quota. The heavy building happens now, while classes are still on and you have time: about 20–25 hours per week from 25 November through 8 December. Study day and finals (9–23 December) stay light. Wrap-up is 23–24 December. If a block slips, cut polish first, then the GBT; never cut the recorder or the 20 December static refresh.
 
-### Block 1 — Wed 25 Nov to Sun 29 Nov (~10–12 hours)
+| Window | Dates | Hours | What ships |
+| --- | --- | ---: | --- |
+| Week 1 | Wed 25 Nov – Tue 1 Dec | ~24–26 | Stage 1 (scaffold + fetch CLI) and Stage 2 (ingest, delay join, storage, backfill, static refresh job) |
+| Week 2 | Wed 2 Dec – Tue 8 Dec | ~23–25 | Stage 3 (tests, CI, watchdog) and Stage 4 core (API, live map, Grafana skeleton) |
+| Exams, early | Wed 9 Dec – Sun 13 Dec | ~3–4 | Polish, test fixes, README draft; 7-day expiry warning live |
+| Exams + cutover | Mon 14 Dec – Sun 20 Dec | ~4–6 | Dashboard and docs polish; **static cutover before 20 Dec**; soft-launch if not already shared |
+| Wrap-up | Mon 21 Dec – Thu 24 Dec | ~8–10 | Demo, README metrics from real data, resume-bullet finalization; deploy and baseline if time |
+| **Total** | **25 Nov – 24 Dec** | **~62–71** | |
 
-Classes are still on (Wed/Fri: MATH137 9:30, MATH135 12:30; Thu: COMMST223 8:30, CS135 2:30). Work evenings and the weekend.
+That total is higher than the previous plan's ~46–56 hours because the class weeks are now ~20–25 hours each instead of a light 10–12. Finals stay lighter than before. There is no 25–31 December work block.
 
-**Today, first:** start the raw `.pb` recorder and leave it running. Then repo, Docker Compose skeleton, a CLI that fetches all official feeds, writes timestamped raw files, and prints entity counts. If time remains, begin the Redis Streams poller.
+Day-by-day detail runs through 8 December, while classes are on. After that, the work is listed at week-block level.
 
-**Deliverable:** a 24/7 archive growing on disk, plus a README with the live URLs. If nothing else ships this week, the recorder still must.
+### Week 1 — Wed 25 Nov to Tue 1 Dec (~24–26 hours)
 
-### Block 2 — Mon 30 Nov to Sun 6 Dec (~10–12 hours)
+Classes as usual. Prefer evenings and the weekend; weekday mornings are for lectures.
 
-Last full week of classes. Evenings and the weekend; do not spend weekday mornings on this.
+| Date | Classes (ET) | Hours | Work |
+| --- | --- | ---: | --- |
+| Wed 25 Nov (evening) | MATH137 and MATH135 already done today | 3 | **Stage 1 starts.** The recorder is already running — only check the box heartbeat, then scaffold the repo (layout, `docker-compose.yml`, Python project config) and start the fetch CLI. |
+| Thu 26 Nov | COMMST223 8:30–10:20; CS135 2:30–3:50 | 4 | Finish Stage 1: fetch CLI for all five RT feeds and both static zips, write raw files, print entity counts. Close Stage 1. If time remains, start the Redis Streams publisher. |
+| Fri 27 Nov | MATH137 9:30–10:20; MATH135 12:30–1:20 | 3 | Pin Stage 2 contracts before fan-out: Timescale schema (hypertables, versioned static tables, idempotency keys) and Redis message shapes for `grt.vp`, `grt.tu`, `grt.alerts`, `grt.static`. |
+| Sat 28 Nov | — | 4–5 | Stage 2: migrations, poller (archive → parse → Redis), daily static refresh job. |
+| Sun 29 Nov | — | 4–5 | Stage 2: processor, delay = predicted − scheduled (America/Toronto), realized-arrival rule spike against the recorded archive. |
+| Mon 30 Nov | MATH137 9:30–10:20; MATH135 12:30–1:20 | 3 | Copy the box archive to the Mac or host if that has not happened yet. Idempotent upserts; start replay backfill from 25 November. |
+| Tue 1 Dec | COMMST223 8:30–10:20; CS135 2:30–3:50 | 3 | Finish Stage 2: backfill complete, a SQL query returns delays for a UW stop, expiry alert scheduled (max `calendar_dates` within 7 days). |
 
-Redis Streams poller, Postgres/Timescale schema, processor that joins RT to static and stores scheduled vs predicted times, first realized-arrival rule, **daily static auto-refresh**, and a replay backfill from the Block 1 archive. Start the expiry alert (max `calendar_dates` within 7 days).
+**Week 1 deliverable:** a 24/7 archive still growing, a fetch CLI, delay facts in Timescale backfilled from 25 November, and a scheduled static refresh job.
 
-**Deliverable:** a SQL query that returns delay for a UW stop over the past day, historical facts backfilled from 25 November, and a scheduled static refresh job.
+### Week 2 — Wed 2 Dec to Tue 8 Dec (~23–25 hours)
 
-### Block 3 — Mon 7 Dec to Sun 13 Dec (~4–6 hours, light)
+Last week of classes (lectures end Tuesday 8 December). Same pattern: evenings and the weekend.
 
-Last lectures 7–8 December, study day 9 December, exams start 10 December. No new product surface area. Short bursts only: unit + Hypothesis + replay tests from recorded fixtures; GitHub Actions gating `main`; stale-feed and static-expiry alerts if they are not already paging; a recorder heartbeat. The 7-day expiry warning should be live by about 13 December.
+| Date | Classes (ET) | Hours | Work |
+| --- | --- | ---: | --- |
+| Wed 2 Dec | MATH137 9:30–10:20; MATH135 12:30–1:20 | 3 | **Stage 3.** Unit tests for protobuf parse, static load, and the delay join; Hypothesis property tests (delay identity, unique join keys, idempotent upserts, no raw-archive overwrite). |
+| Thu 3 Dec | COMMST223 8:30–10:20; CS135 2:30–3:50 | 3 | Stage 3: replay tests from recorded `.pb` fixtures (include 25 November samples); draft the GitHub Actions workflow. |
+| Fri 4 Dec | MATH137 9:30–10:20; MATH135 12:30–1:20 | 3 | Close Stage 3: CI gates merge on `main`; stale-feed, static-expiry, and recorder-heartbeat alerts page a webhook. |
+| Sat 5 Dec | — | 4–5 | **Stage 4.** FastAPI: `/vehicles`, `/stop/{id}`, `/health`. Contract tests for the API schema. |
+| Sun 6 Dec | — | 4–5 | Stage 4: thin React + MapLibre live map against the API. |
+| Mon 7 Dec | MATH137 9:30–10:20; MATH135 12:30–1:20 (last Monday lectures) | 3 | Stage 4: Prometheus metrics (ingest/write lag, throughput, archive age) and a Grafana skeleton; wire the map to the live API. |
+| Tue 8 Dec | COMMST223 8:30–10:20; CS135 2:30–3:50 (classes end) | 3 | Close Stage 4 core: local end-to-end (map + API + live delays). Stub the README. Optional: share a localhost or tunnel URL with one classmate for a first look. |
 
-**Deliverable:** a green CI badge and a watchdog that would page you if the feed goes stale or the bus static is about to expire. Keep the archive alive.
+**By Tuesday 8 December, the core is built:** Stage 1 (scaffold + fetch CLI), Stage 2 (ingest, delay computation, storage, backfill, static refresh), Stage 3 (tests, CI, watchdog), and Stage 4 core (API, live map, Grafana skeleton). The 20 December static cutover, dashboard polish, docs, deploy, and an honest baseline model remain for later blocks.
 
-### Block 4 — Mon 14 Dec to Sun 20 Dec (~6–8 hours, light–moderate)
+### Exams, early — Wed 9 Dec to Sun 13 Dec (~3–4 hours, light)
 
-Exams continue through 23 December, and 20 December is an official emergency exam day — do not plan an all-day coding session that date. Prefer evenings or the weekend of 19–20 December after you know your exam timetable.
+Pre-examination study day 9 December; exams start 10 December. No new product surface area. Short bursts only.
 
-FastAPI (`/vehicles`, `/stop/{id}`, `/health`), a thin React live map, Prometheus/Grafana for p50/p99 ingest lag and throughput. **Static cutover:** confirm the next bus GTFS window loads before 20 December; keep versioned snapshots. **Soft-launch the live map** to classmates still on campus for exams (a public or shareable URL is enough). Holiday/exam traffic will be modest; that is expected.
+- Recorder health (box heartbeat + archive growth) at least once a day — never cut.
+- Fix any red CI or flaky replay tests.
+- Draft the README (architecture, how to run, disclaimer).
+- Confirm the 7-day static-expiry warning is live by about 13 December (the current bus window ends 20 December).
 
-**Deliverable:** a shareable live map, a Grafana screenshot with real numbers, and a successful static refresh (or a loud alert if GRT has not published the next zip yet).
+**Deliverable:** green CI, a watchdog you trust, a README draft, and a still-growing archive.
 
-### Block 5 — Mon 21 Dec to Thu 31 Dec (~16–18 hours, heavier after exams)
+### Exams + static cutover — Mon 14 Dec to Sun 20 Dec (~4–6 hours, light)
 
-Official exam period still runs through 23 December; 22 December is Aaron's 18th birthday. Keep 21–23 December light (recorder health, small fixes, ~2–4 hours total). Put the remaining ~12–16 hours in 24–31 December, during winter break.
+Exams continue through 23 December. **20 December is both the bus-schedule end date and an official emergency exam day** — do not plan an all-day coding session that date. Prefer a short evening check on or before the 19th, once you know your exam timetable.
 
-Deploy to the chosen host with TLS and backups. Polish the UW "Is my bus late?" page. Train the **baseline** on a time-held-out split of the recorded labels; write the model card with sample size and MAE vs the mean baseline and vs GRT's feed. Attempt the GBT only if that evaluation justifies it. Public launch and a short X/README post **before 31 December**. Freeze resume numbers from Grafana and the model card.
+- Polish the Grafana dashboard and docs. Do not start new features.
+- **Static cutover (never cut):** confirm the next bus GTFS window loads before 20 December; keep versioned snapshots. If GRT has not published the next zip, the expiry alert must page you — treat a missing refresh as a failure, not a silent break.
+- Soft-launch the live map to classmates still on campus for exams, if you did not already share it in Week 2. Holiday/exam traffic will be modest; that is expected.
 
-**Deliverable:** a stable public URL, a metrics sheet with dates and sources, and an honest model card. The pipeline, tests, alerts, and published lag/throughput numbers are the must-ships; the GBT is not.
+**Deliverable:** a shareable live map, a Grafana view with real numbers (still placeholders on the resume until wrap-up), and a successful static refresh (or a loud alert if the next zip is missing).
+
+### Wrap-up — Mon 21 Dec to Thu 24 Dec (~8–10 hours)
+
+Official exam period still runs through 23 December. 22 December is Aaron's 18th birthday — keep that day to a recorder check only. 21 December is also light. Put the remaining hours on **23–24 December**. Campus is closed 24–31 December; **the project ends 24 December**, with no 25–31 December work block.
+
+- Mon 21 Dec (~2 hours): recorder health, small fixes only.
+- Tue 22 Dec: birthday. Recorder heartbeat check; nothing else planned.
+- Wed 23–Thu 24 Dec (~6–8 hours): **wrap-up.** End-to-end demo (local or deployed). Deploy to the chosen host with TLS and backups if it is not already up. Polish the UW "Is my bus late?" page. Train the **baseline** on a time-held-out split of the recorded labels if you have enough; write the model card with sample size and MAE vs the mean baseline and vs GRT's feed. Attempt the GBT only if that evaluation justifies it (likely skip — you will have at most about four weeks of data). Public launch and a short X/README post **by 24 December**. **Freeze resume numbers from Grafana and the model card — measure them from real data, never invent them.** Finalize the forecast bullets by replacing every `[bracket]` with a measured figure, or drop the clause.
+
+**Deliverable:** a demo, a README whose metrics are measured from real data, finalized resume bullets, and (if time) a stable public URL plus an honest model card. The pipeline, tests, alerts, and published lag/throughput numbers are the must-ships; the GBT is not.
 
 ---
 
 ## 10. Metrics for resume bullets (placeholders only)
 
-Fill these from Grafana and the model card after the 21–31 December deploy. Leave a blank rather than guess. If the GBT was not shipped, drop that clause.
+Fill these from Grafana and the model card during the 23–24 December wrap-up. Leave a blank rather than guess. If the GBT was not shipped, drop that clause.
 
 - Entities ingested per day, and peak entities per second, by feed
 - p50 / p99 ingest lag and write lag (ms)
 - Data-quality: time-to-detect a stale feed in the replay test, and (if it happens live) a real incident; static refresh on or before 20 December
 - Model: MAE (seconds) on a named time-held-out window, vs mean baseline and vs GRT GTFS-rt; number of realized arrivals in train/test; mention if a GBT was not trained because of sample size
-- Reliability: successful-poll rate over a named period (ideally 25 November–31 December)
+- Reliability: successful-poll rate over a named period (ideally 25 November–24 December)
 - Users (only if you actually measure them): unique campus-page visitors or watched stops, with dates (expect a small holiday count; the January re-post is when this may move)
 
 **Bullet template (no invented numbers):**
@@ -324,9 +366,9 @@ Optional second bullet:
 
 A UW-student launch over the holidays will get less traffic than a term-time launch. Plan two waves:
 
-1. **Soft-launch during exams (14–20 December):** share the live map with classmates who are still on campus. Collect first bug reports. Do not expect a large user count.
-2. **Public "Is my bus late?" page and X post before 31 December,** with the unofficial-project disclaimer.
-3. **Re-post when Winter term starts on 11 January 2027,** when students are riding GRT again. That post is how the user-count bullet can become real; it is marketing, not new scope, and can happen after the 31 December engineering deadline.
+1. **Soft-launch once the map works (from 8 December, and again during exams):** share it with classmates who are still on campus. Collect first bug reports. Do not expect a large user count.
+2. **Public "Is my bus late?" page and X post by 24 December,** with the unofficial-project disclaimer.
+3. **Re-post when Winter term starts on 11 January 2027,** when students are riding GRT again. That post is how the user-count bullet can become real; it is marketing, not new scope, and can happen after the 24 December engineering deadline.
 
 Product notes:
 
@@ -337,14 +379,14 @@ Product notes:
 
 ---
 
-## 12. Stretch goals (only if a block finishes early, or after the 31 December launch)
+## 12. Stretch goals (only if a block finishes early, or after the 24 December launch)
 
 - Gradient-boosted delay model, and only with a time-held-out win over the baselines (see §7). Revisit after more January data if December is too thin.
 - GBFS shared-mobility feed is listed on GRT open data at https://mds-global-kcw.neuron-mobility.com/gbfs/2 — **not verified live** (TLS error when fetched on 25 Nov 2026). Re-check before building on it.
 - Compare campus vs ION delay distributions in a short public notebook.
 - CI eval gate: fail the build if MAE on the frozen split regresses beyond a set margin.
 - Retention/compression write-up (Timescale chunk size, disk before/after) for a "database internals" talking point.
-- Cheap uptime monitor (Healthchecks.io or similar) so a dead poller pages you during exams — strongly recommended, even though listed here, because Block 3–4 will be hands-off.
+- Cheap uptime monitor (Healthchecks.io or similar) so a dead poller pages you during exams — strongly recommended, even though listed here, because the 9–20 December exam blocks will be hands-off.
 - A public `/metrics` or read-only Grafana to back resume numbers if a recruiter asks.
 
 ---
@@ -354,6 +396,8 @@ Product notes:
 All GRT and weather fetches in §1 were live HTTP 200 responses on 25 November 2026, about 1:58–2:00 PM America/Toronto, from an unauthenticated client. Protobuf entity counts were parsed with `gtfs-realtime-bindings`. Static row counts come from the unzipped zips fetched the same afternoon. The bus static end date of 20 December 2026 is from that sample; the publish date of the next window is unverified.
 
 UW Fall 2026 academic dates were checked on 25 November 2026 against official Important Dates pages: classes end 8 December 2026; pre-examination study day 9 December 2026 (https://uwaterloo.ca/important-dates/undergraduate/2026-2027/pre-examination-study-days); final examination period 10–23 December 2026 including emergency days (https://uwaterloo.ca/important-dates/undergraduate/2026-2027/final-examination-period); holiday closure 24–31 December 2026 (https://uwaterloo.ca/important-dates/undergraduate). Aaron's individual exam sittings were not looked up.
+
+This file was rewritten on the evening of 25 November 2026 to compress the end date from 31 December 2026 to 24 December 2026 and to front-load Stages 1–4 before classes end on 8 December. Academic dates above were not re-fetched for this rewrite. Stage 0 being done, and the recorder running 24/7 on the box at `/workspace/grt-archive` with the Mac as backup, reflects the state of the project that evening.
 
 Unverified or qualified:
 

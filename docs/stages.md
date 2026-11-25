@@ -1,6 +1,6 @@
 # Build stages
 
-These stages are derived from [plan.md §9](plan.md#9-compressed-milestones-25-november--31-december-2026). A stage tagged **`[orchestration]`** is worked using the rules in [orchestration.md](orchestration.md). Its **Task** block below is what goes into the template's `## Task` section.
+These stages are derived from [plan.md §9](plan.md#9-front-loaded-milestones-25-november--24-december-2026). The project finishes on **Thu 24 Dec 2026**. Work is front-loaded: Stages 1–4 land before classes end on 8 Dec, and there's no 25–31 Dec work block. Hours come from the plan's day-by-day tables and are estimates, not a quota. A stage tagged **`[orchestration]`** is worked using the rules in [orchestration.md](orchestration.md). Its **Task** block below is what goes into the template's `## Task` section.
 
 A stage tagged **`[branch]`** is worked on parallel git branches with merge gates, following [branching.md](branching.md). Its **Branch plan** below is a draft of the JSON plan that file requires.
 
@@ -8,23 +8,32 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 
 **How `[branch]` was decided:** a stage gets the tag when it has two or more workstreams that can each own separate paths, or when it contains a risky or uncertain subproblem that deserves its own spike or test branch. Untagged stages use one ordinary `feat/` branch.
 
-| Stage | Window | Orchestration | Branch | Why |
-| --- | --- | --- | --- | --- |
-| 0. Raw recorder | Wed 25 Nov (today) | — | — | Urgent, about 50 lines, and on the critical path. Coordination overhead would delay recording. *(Done.)* |
-| 1. Scaffold + fetch CLI | 25–29 Nov | — | — | Light boilerplate with a single owner. Scaffolding touches every top-level path, so parallel branches would collide. |
-| 2. Ingest core | 30 Nov – 6 Dec | **`[orchestration]`** | **`[branch]`** | The heaviest block: schema, poller, static refresh, processor, backfill. These split cleanly once the schema and stream contracts are fixed. The realized-arrival rule is uncertain enough to need a **spike** against the recorded archive. |
-| 3. Tests, CI, watchdog | 7–13 Dec | **`[orchestration]`** | **`[branch]`** | Many independent test suites and alert rules, with only 4–6 hours of human time during exams. Proving that CI actually blocks a bad merge needs an **isolated test** branch that is designed to fail. |
-| 4. API, map, observability, cutover | 14–20 Dec | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. The 20 Dec static cutover is risky, so it gets a **spike** before any fix lands. |
-| 5a. Deploy | 24–31 Dec | — | — | Sequential ops on a real host that need human credentials, DNS, and TLS. Done on one `feat/deploy` branch. |
-| 5b. Baseline model + model card | 24–31 Dec | — | — | One sequential chain: labels, split, baseline, eval, card. |
-| 5c. GBT model (stretch) | only if 5b justifies it | **`[orchestration]`** | **`[branch]`** | Feature pipelines and the walk-forward eval run in parallel. Whether a GBT beats the baselines is a hypothesis, so model work lives on **spikes** and is discarded if it doesn't win. |
-| 5d. UW page polish + launch | 24–31 Dec | — | — | Light frontend work, and launch posts need a human. |
+| Stage | Window | Hours | Orchestration | Branch | Why |
+| --- | --- | ---: | --- | --- | --- |
+| 0. Raw recorder | Wed 25 Nov | — | — | — | Urgent, about 50 lines, and on the critical path. Coordination overhead would delay recording. *(Done.)* |
+| 1. Scaffold + fetch CLI | Wed 25 – Thu 26 Nov | ~7 | — | — | Light boilerplate with a single owner. Scaffolding touches every top-level path, so parallel branches would collide. |
+| 2. Ingest core | Fri 27 Nov – Tue 1 Dec | ~17–19 | **`[orchestration]`** | **`[branch]`** | The heaviest block: schema, poller, static refresh, processor, backfill. These split cleanly once the schema and stream contracts are fixed. The realized-arrival rule is uncertain enough to need a **spike** against the recorded archive. |
+| 3. Tests, CI, watchdog | Wed 2 – Fri 4 Dec | ~9 | **`[orchestration]`** | **`[branch]`** | Many independent test suites and alert rules, packed into a 3-day, ~9-hour window. Proving that CI actually blocks a bad merge needs an **isolated test** branch that is designed to fail. |
+| 4. API, map, observability, cutover | Core: Sat 5 – Tue 8 Dec; cutover + polish: Mon 14 – Sun 20 Dec | ~14–16 core; cutover/polish within the 14–20 Dec block (~4–6) | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. The 20 Dec static cutover is risky, so it gets a **spike** before any fix lands. |
+| 5a. Deploy | Wed 23 – Thu 24 Dec (if time) | within ~6–8 wrap-up | — | — | Sequential ops on a real host that need human credentials, DNS, and TLS. Done on one `feat/deploy` branch. |
+| 5b. Baseline model + model card | Wed 23 – Thu 24 Dec (if enough labels) | within ~6–8 wrap-up | — | — | One sequential chain: labels, split, baseline, eval, card. |
+| 5c. GBT model (stretch) | only if 5b justifies it (likely skip) | — | **`[orchestration]`** | **`[branch]`** | Feature pipelines and the walk-forward eval run in parallel. Whether a GBT beats the baselines is a hypothesis, so model work lives on **spikes** and is discarded if it doesn't win. |
+| 5d. UW page polish + launch | Wed 23 – Thu 24 Dec | within ~6–8 wrap-up | — | — | Light frontend work, and launch posts need a human. |
+
+**Blocks between stages** (from plan §9):
+
+| Block | Dates | Hours | Work |
+| --- | --- | ---: | --- |
+| Exams, early | Wed 9 – Sun 13 Dec | ~3–4 | Recorder health, CI and test fixes, README draft; confirm the 7-day expiry warning is live by about 13 Dec. No new product surface. |
+| Exams + cutover | Mon 14 – Sun 20 Dec | ~4–6 | Stage 4 cutover and polish (see below). 20 Dec is both the bus-schedule end date and an emergency exam day, so do the check on or before 19 Dec. |
+| Wrap-up | Mon 21 – Thu 24 Dec | ~8–10 | 21 Dec (~2 h): recorder health and small fixes. 22 Dec: birthday, recorder check only. 23–24 Dec (~6–8 h): Stages 5a/5b/5d, a demo, README metrics measured from real data, and finalized resume bullets. |
+| **Total** | **25 Nov – 24 Dec** | **~62–71** | |
 
 **Never cut:** the recorder (Stage 0) or the static refresh before 20 Dec (Stage 2/4). If time slips, cut polish first, then the GBT.
 
 ---
 
-## Stage 0: Raw recorder (today, before anything else)
+## Stage 0: Raw recorder (Wed 25 Nov)
 
 - Fetch the 5 RT endpoints every 15–30 s and the static zips daily.
 - Write immutable files, `~/grt-archive/rt/<feed>/<YYYY-MM-DD UTC>/<fetch_unix_ms>.pb.gz`, and record each fetch in `manifest/*.jsonl`. Full layout: [recorder/README.md](../recorder/README.md).
@@ -32,15 +41,15 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 
 **Done when:** the archive grows continuously and the README lists the URLs.
 
-**Status:** done on 25 Nov 2026, about 2:56 PM. It runs as the LaunchAgent `local.grt.recorder`. Remaining risk: the laptop sleeping on battery with the lid closed. Move it to an always-on host when you can.
+**Status:** done on 25 Nov 2026, in the afternoon. According to plan.md, the primary archive is on the always-on box at `/workspace/grt-archive` (with a restart loop), and the Mac LaunchAgent `local.grt.recorder` is the backup. Don't stop either one. If the box's `heartbeat.json` is more than 2 minutes old, restart the recorder before doing any feature work.
 
-## Stage 1: Scaffold + fetch CLI (25–29 Nov)
+## Stage 1: Scaffold + fetch CLI (Wed 25 – Thu 26 Nov, ~7 h)
 
 - Repo layout, `docker-compose.yml` skeleton, Python project config.
 - A CLI that fetches all feeds, writes raw files, and prints entity counts.
 - If time allows, start on the Redis Streams publisher.
 
-## Stage 2: Ingest core `[orchestration]` `[branch]` (30 Nov – 6 Dec)
+## Stage 2: Ingest core `[orchestration]` `[branch]` (Fri 27 Nov – Tue 1 Dec, ~17–19 h)
 
 **Task:**
 > Goal: turn the raw archive into delay facts in TimescaleDB, and backfill from 25 Nov 2026.
@@ -51,7 +60,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 > 2. `ingest/` poller: fetch → archive → parse → publish to Redis Streams with consumer groups.
 > 3. `ingest/` static refresh: a daily job that stores versioned snapshots and computes the max `calendar_dates` date for the expiry alert.
 > 4. `processor/`: consumer that joins RT to the static version in effect, computes delay = predicted − scheduled (America/Toronto), applies the realized-arrival rule (`STOPPED_AT`, or stop dropped after a stable prediction), and does idempotent upserts.
-> 5. `processor/` backfill: replay the raw archive through the same code path.
+> 5. `processor/` backfill: copy the box archive (`/workspace/grt-archive`) to the Mac or host first, then replay the raw archive through the same code path.
 > Constraints: the feed has no `delay` field; the bus static window ends 20 Dec 2026; never join RT to an expired static version; never overwrite raw archive files; don't invent metrics.
 > Acceptance: a SQL query returns the past day's delays for a UW stop, facts are backfilled from 25 Nov, and the static refresh job is scheduled.
 
@@ -149,7 +158,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
       "name": "feat/s2-5-backfill",
       "type": "parallel_task",
       "base_branch": "stage/2-ingest-core",
-      "purpose": "Replay ~/grt-archive from 25 Nov through the same processor code path.",
+      "purpose": "Copy the box archive (/workspace/grt-archive) to the Mac or host, then replay it from 25 Nov through the same processor code path.",
       "owned_paths_or_scope": [
         "processor/backfill.py"
       ],
@@ -166,7 +175,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 }
 ```
 
-## Stage 3: Tests, CI, watchdog `[orchestration]` `[branch]` (7–13 Dec, exam-light)
+## Stage 3: Tests, CI, watchdog `[orchestration]` `[branch]` (Wed 2 – Fri 4 Dec, ~9 h)
 
 **Task:**
 > Goal: a CI gate on `main`, plus a watchdog that pages on stale feeds and static expiry.
@@ -177,7 +186,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 > 3. Replay tests: a committed fixture pack. Assert row counts and known delays, and check that rules fire on stale or empty fixtures and on an expired static feed.
 > 4. `quality/` rules: stale feed (>90 s), missing vehicles (learned baseline, wide tolerance at first), empty trip updates, parse errors, static drift or expiry (≤7 days), clock skew, stream lag, recorder heartbeat. Send alerts to a webhook.
 > 5. `.github/workflows/`: lint, unit, property, and replay tests are required to pass before merge.
-> Acceptance: a green CI badge, a failing fixture makes CI fail, and the expiry alert is live by about 13 Dec.
+> Acceptance: a green CI badge, a failing fixture makes CI fail, stale-feed / static-expiry / recorder-heartbeat alerts page a webhook by 4 Dec, and the 7-day expiry warning is confirmed live by about 13 Dec.
 
 
 **Branch plan (draft):** re-check against the repo before executing. `merge_evaluations` gets filled in at merge time.
@@ -227,7 +236,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
       "depends_on": [],
       "exit_criteria": [
         "Stale >90 s, missing vehicles, empty trip updates, parse errors, static expiry within 7 days, clock skew, stream lag, recorder heartbeat",
-        "Expiry alert live by about 13 Dec"
+        "Alerts paging a webhook by 4 Dec; 7-day expiry warning confirmed live by about 13 Dec"
       ]
     },
     {
@@ -267,7 +276,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 }
 ```
 
-## Stage 4: API, map, observability, cutover `[orchestration]` `[branch]` (14–20 Dec)
+## Stage 4: API, map, observability, cutover `[orchestration]` `[branch]` (core Sat 5 – Tue 8 Dec, ~14–16 h; cutover + polish Mon 14 – Sun 20 Dec)
 
 **Task:**
 > Goal: a shareable live map, real Grafana numbers, and a confirmed static cutover.
@@ -278,7 +287,8 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 > 2. `web/` React + MapLibre live map and stop page, with the unofficial-project disclaimer and attribution.
 > 3. `ops/` Prometheus metrics (ingest_lag, write_lag, entities/bytes ingested, errors, gauges, stream pending, archive age) and Grafana dashboards.
 > 4. Static cutover check: confirm the post-20 Dec bus zip loads, re-verify the UW preset stop names, or fire a loud alert if GRT hasn't published it.
-> Acceptance: a soft-launch URL, a Grafana screenshot showing measured p50/p99, and a successful refresh or a raised alert.
+> Acceptance (core, by Tue 8 Dec): the map, API, and live delays work end to end locally, and a Grafana skeleton is up.
+> Acceptance (by Sun 20 Dec): a soft-launch URL, a Grafana screenshot showing measured p50/p99, and a successful refresh or a raised alert.
 
 
 **Branch plan (draft):** re-check against the repo before executing. `merge_evaluations` gets filled in at merge time.
@@ -371,22 +381,22 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 }
 ```
 
-## Stage 5a: Deploy (24–31 Dec)
+## Stage 5a: Deploy (Wed 23 – Thu 24 Dec, if time)
 
-Pick a VPS or Fly/Railway region near Ontario. Set up TLS, secrets in the host environment, daily backups of the archive and DB, and Timescale compression for data older than 14 days. Keep 21–23 Dec light: this is exam time, and 22 Dec is a birthday.
+Pick a VPS or Fly/Railway region near Ontario. Set up TLS, secrets in the host environment, daily backups of the archive and DB, and Timescale compression for data older than 14 days. Keep 21–22 Dec light: 21 Dec is for small fixes only, and 22 Dec is a birthday (recorder check only).
 
-## Stage 5b: Baseline model + model card (24–31 Dec)
+## Stage 5b: Baseline model + model card (Wed 23 – Thu 24 Dec, if enough labels)
 
 Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weekend) on a time-held-out split, never a random one. Compare it against GRT's own prediction. Report MAE, median AE, and late/early tables at 3 and 5 minutes, sliced by ION 301 and the UW routes. Write a model card covering the dates, sample size, and holiday skew.
 
-## Stage 5c: GBT model (stretch) `[orchestration]` `[branch]`
+## Stage 5c: GBT model (stretch, likely skip) `[orchestration]` `[branch]`
 
 Run this stage only if 5b has enough clean labels for a walk-forward evaluation.
 
 **Task:**
 > Goal: a LightGBM delay model that beats both the mean baseline and GRT's prediction on a time-held-out window, or a documented decision not to ship it.
 > Parallel subtasks: (1) weather features from ECCC citypage and climate-hourly; (2) headway and previous-vehicle delay features; (3) a walk-forward eval harness with a frozen split and an MAE ceiling test.
-> Constraints: split by time only; don't use 24–31 Dec as the sole test set; don't oversell five weeks of data.
+> Constraints: split by time only; don't use only holiday dates (24 Dec onward) as the test set; don't oversell about four weeks of data.
 
 
 **Branch plan (draft):** re-check against the repo before executing. `merge_evaluations` gets filled in at merge time.
@@ -458,6 +468,6 @@ Run this stage only if 5b has enough clean labels for a walk-forward evaluation.
 }
 ```
 
-## Stage 5d: UW page polish + launch (24–31 Dec)
+## Stage 5d: UW page polish + launch (Wed 23 – Thu 24 Dec)
 
-Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README before 31 Dec. Freeze resume numbers from Grafana and the model card. Re-post on 11 Jan 2027.
+Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README by 24 Dec. Freeze resume numbers from Grafana and the model card. Re-post on 11 Jan 2027.
