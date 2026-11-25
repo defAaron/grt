@@ -23,10 +23,12 @@ These stages are derived from [plan.md §9](plan.md#9-compressed-milestones-25-n
 ## Stage 0: Raw recorder (today, before anything else)
 
 - Fetch the 5 RT endpoints every 15–30 s and the static zips daily.
-- Write immutable files, `archive/<feed>/<YYYY-MM-DD>/<fetch_unix_ms>.pb`, and record the fetch time.
+- Write immutable files, `~/grt-archive/rt/<feed>/<YYYY-MM-DD UTC>/<fetch_unix_ms>.pb.gz`, and record each fetch in `manifest/*.jsonl`. Full layout: [recorder/README.md](../recorder/README.md).
 - Keep it running 24/7 (tmux, launchd/systemd, or an always-on box). If the machine sleeps, that data is lost for good.
 
 **Done when:** the archive grows continuously and the README lists the URLs.
+
+**Status:** done on 25 Nov 2026, about 2:56 PM. It runs as the LaunchAgent `local.grt.recorder`. Remaining risk: the laptop sleeping on battery with the lid closed. Move it to an always-on host when you can.
 
 ## Stage 1: Scaffold + fetch CLI (25–29 Nov)
 

@@ -10,7 +10,7 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 4. trains a delay model and compares it with GRT's own predictions
 5. serves an "Is my bus late?" page for UW students
 
-**Status:** planning and docs. The recorder is the first thing to build, and it should run 24/7 from 25 Nov 2026 onward.
+**Status:** Stage 0 is live. The raw recorder has run 24/7 since 25 Nov 2026 (see [recorder/README.md](recorder/README.md)). Stages 1+ are not built yet.
 
 ## Docs
 
