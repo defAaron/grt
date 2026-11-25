@@ -49,6 +49,8 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 - A CLI that fetches all feeds, writes raw files, and prints entity counts.
 - If time allows, start on the Redis Streams publisher.
 
+**Status:** done on 25 Nov 2026, in the evening. Includes `pyproject.toml` (uv), the package folders, `docker-compose.yml` (Redis and TimescaleDB, both healthy locally), `ingest/parse.py`, and the `grt-fetch` CLI. A live run fetched all 7 feeds: 0 of 7,852 bus stop-time updates had `delay` set, and the bus static window still ends 2026-12-20. `web/` and the remaining `ops/` services are created in the stages that build them (Stages 2–4). This frees Thu 26 Nov for the optional Redis Streams publisher or for pinning the Stage 2 contracts early.
+
 ## Stage 2: Ingest core `[orchestration]` `[branch]` (Fri 27 Nov – Tue 1 Dec, ~17–19 h)
 
 **Task:**
