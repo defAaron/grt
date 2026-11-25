@@ -10,7 +10,24 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 4. trains a delay model and compares it with GRT's own predictions
 5. serves an "Is my bus late?" page for UW students
 
-**Status:** Stage 0 is live. The raw recorder has run 24/7 since 25 Nov 2026 (see [recorder/README.md](recorder/README.md)). Stages 1+ are not built yet.
+**Status:** Stage 0 is live: the raw recorder has run 24/7 since 25 Nov 2026 (see [recorder/README.md](recorder/README.md)). Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core) is next.
+
+## Develop
+
+You need [uv](https://docs.astral.sh/uv/) and Docker.
+
+```bash
+uv sync                          # create .venv with runtime + dev dependencies
+uv run grt-fetch                 # fetch every feed once, write raw files to ./data/fetch, print counts
+uv run grt-fetch --skip-static --json
+uv run pytest                    # offline tests
+uv run ruff check .
+
+cp .env.example .env             # then change POSTGRES_PASSWORD
+docker compose up -d             # Redis 7.4 + TimescaleDB 2.17 (pg16), bound to localhost only
+```
+
+`grt-fetch` is for ad-hoc checks. The 24/7 archive comes from the recorder, not from this CLI.
 
 ## Docs
 
