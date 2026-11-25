@@ -1,0 +1,32 @@
+# Raw GTFS-rt / static archive — large, backed up separately (see docs/plan.md §8)
+data/
+archive/
+*.pb
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
