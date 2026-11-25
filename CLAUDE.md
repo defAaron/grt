@@ -1,0 +1,13 @@
+# CLAUDE.md
+
+GRT / ION real-time transit delay pipeline. Source of truth: `docs/plan.md`. Stages: `docs/stages.md`.
+
+## Rules
+
+- **Commits:** follow `docs/commits.md` (staggered commits, one per key change, with prefixes `fix:` `feat:` `docs:` `build:` `test:`).
+- **Orchestration:** when working on a stage tagged `[orchestration]` in `docs/stages.md`, act as the orchestrator described in `docs/orchestration.md`. Use that stage's Task block. Pin down shared contracts (schema, stream messages, API models) before fanning out.
+- **Never invent production numbers.** Resume and metric figures come only from Grafana or the model card. Sample counts in `docs/data-sources.md` are one snapshot.
+- **The recorder must stay up.** Don't change the raw archive format or path in a way that breaks replay. Never overwrite archive files.
+- **Hard date:** the bus static GTFS expires 20 Dec 2026. Static refresh and the expiry alert must work before then.
+- GTFS-rt has no `delay` field. Compute delay against `stop_times.txt` in `America/Toronto`.
+- Public pages carry the unofficial-project disclaimer and the ECCC attribution. No GRT or Region logos.
