@@ -1,0 +1,11 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!common/
+!common/*.py
+!ingest/
+!ingest/*.py
+!recorder/
+!recorder/*.py
+**/__pycache__/
