@@ -14,15 +14,17 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 
 ## Develop
 
-You need [uv](https://docs.astral.sh/uv/) and Docker.
+Install [uv](https://docs.astral.sh/uv/) to run the CLI and tests. Docker is optional for Stage 1.
 
 ```bash
-uv sync                          # create .venv with runtime + dev dependencies
+uv sync --locked                 # create .venv with runtime + dev dependencies
+uv run grt-fetch --help          # offline installation check
 uv run grt-fetch                 # fetch every feed once, write raw files to ./data/fetch, print counts
 uv run grt-fetch --skip-static --json
 uv run pytest                    # offline tests
 uv run ruff check .
 
+# Optional local services
 cp .env.example .env             # then change POSTGRES_PASSWORD
 docker compose up -d             # Redis 7.4 + TimescaleDB 2.17 (pg16), bound to localhost only
 ```
