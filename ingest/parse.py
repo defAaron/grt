@@ -7,12 +7,15 @@ Used by the fetch CLI (Stage 1) to print entity counts, and reusable by the poll
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import zipfile
 from typing import Any
 
 from google.protobuf.message import DecodeError
 from google.transit import gtfs_realtime_pb2
+
+from common.contracts import STREAMS, StaticVersion
 
 
 def parse_feed(raw: bytes) -> gtfs_realtime_pb2.FeedMessage:
@@ -102,3 +105,26 @@ def summarize_static(raw: bytes) -> dict[str, Any]:
 
 
 __all__ = ["DecodeError", "parse_feed", "summarize_rt", "summarize_static"]
+
+
+def stream_record(feed: str, fetch_unix_ms: int, raw: bytes, archive_path: str):
+    """Map archived bytes to the corresponding stream's versioned record."""
+    stream, model = STREAMS[feed]
+    if model is StaticVersion:
+        summary = summarize_static(raw)
+        if not summary["service_start"] or not summary["service_end"]:
+            raise ValueError("static feed has no service window")
+        record = StaticVersion(
+            feed,
+            fetch_unix_ms,
+            hashlib.sha256(raw).hexdigest(),
+            archive_path,
+            summary["service_start"],
+            summary["service_end"],
+        )
+    else:
+        payload = parse_feed(raw)
+        if not payload.IsInitialized() or not payload.header.HasField("timestamp"):
+            raise ValueError("incomplete GTFS-rt snapshot or missing header timestamp")
+        record = model(feed, fetch_unix_ms, payload)
+    return stream, record
