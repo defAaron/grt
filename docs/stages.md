@@ -55,6 +55,10 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 
 ## Stage 2: Ingest core `[orchestration]` `[branch]` (Thu 26 – Sun 29 Nov, ~17–21 h)
 
+**Thu 26 Nov progress.** The `feat/s2-contracts` branch pins the TimescaleDB and Redis contracts and adds a one-pass realtime archive publisher. The full suite passed 18 tests, including migration on a fresh Compose database, a replay upsert, and recorded bus, ION, alerts and static round-trips. A local Redis smoke test published ten archived snapshots on the first pass and zero on the second. See [storage and stream contracts](contracts.md).
+
+**Fri 27 Nov.** Finish continuous polling and consumer groups, load and schedule daily static refresh, and start checking the realized-arrival rule against the archive. The grokbot archive copy is still pending before backfill.
+
 **Task:**
 > Goal: turn the raw archive into delay facts in TimescaleDB, and backfill from 25 Nov 2026.
 > Repo: this repo; see docs/architecture.md (layout), docs/data-sources.md (schema facts), docs/plan.md §2, §4, §7.
