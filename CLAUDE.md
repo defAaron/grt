@@ -12,3 +12,7 @@ GRT / ION real-time transit delay pipeline. Source of truth: `docs/plan.md`. Sta
 - **Hard date:** the bus static GTFS expires 20 Dec 2026. Static refresh and the expiry alert must work before then.
 - GTFS-rt has no `delay` field. Compute delay against `stop_times.txt` in `America/Toronto`.
 - Public pages carry the unofficial-project disclaimer and the ECCC attribution. No GRT or Region logos.
+
+## Run Stage 1
+
+From the repo root, run `uv sync --locked` and `uv run grt-fetch --help` to check the installation offline after dependencies are installed. Run `uv run grt-fetch` with network access to print counts for all seven feeds. The five realtime payloads go under `data/fetch/rt/`, the two schedule zips under `data/fetch/static/`, and the fetch log under `data/fetch/manifest/`. Run `uv run pytest` and `uv run ruff check .` for the offline checks.
