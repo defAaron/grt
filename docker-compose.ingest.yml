@@ -1,0 +1,27 @@
+# Run together with docker-compose.yml.
+x-worker: &worker
+  build:
+    context: .
+    dockerfile: Dockerfile.ingest
+  volumes:
+    - ${GRT_ARCHIVE_DIR:-${HOME}/grt-archive}:/archive:ro
+  restart: unless-stopped
+
+services:
+  poller:
+    <<: *worker
+    command: [ingest.poller, --archive, /archive, --redis-url, redis://redis:6379/0, --watch]
+    depends_on:
+      redis:
+        condition: service_healthy
+  static-refresh:
+    <<: *worker
+    command: [ingest.static_refresh, --archive, /archive, --daily]
+    environment:
+      PGHOST: timescale
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      timescale:
+        condition: service_healthy

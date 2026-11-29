@@ -57,7 +57,9 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 
 **Thu 26 Nov progress.** The `feat/s2-contracts` branch pins the TimescaleDB and Redis contracts and adds a one-pass realtime archive publisher. The full suite passed 18 tests, including migration on a fresh Compose database, a replay upsert, and recorded bus, ION, alerts and static round-trips. A local Redis smoke test published ten archived snapshots on the first pass and zero on the second. See [storage and stream contracts](contracts.md).
 
-**Fri 27 Nov.** Finish continuous polling and consumer groups, load and schedule daily static refresh, and start checking the realized-arrival rule against the archive. The grokbot archive copy is still pending before backfill.
+**Fri 27 Nov progress.** The contracts PR merged. Archive replay now publishes both realtime and static snapshots and initializes processor consumer groups on all four streams. A daily worker imports archived bus and ION ZIPs by feed and SHA-256. The distinct-version, replay and consumer group checks run with the Compose test suite. See [worker commands](contracts.md#daily-static-refresh).
+
+The realized-arrival spike found 185 distinct trip-instance/stop-sequence observations with explicit STOPPED_AT in the first 20 bus position files from the local 25 Nov archive. The sampled vehicles omit stop_id, so resolve the sequence through the versioned schedule. The first stopped observation is an arrival estimate at polling resolution. Next, test coverage against trip updates and evaluate the stable-prediction/drop-off fallback before backfill. The grokbot archive copy remains pending.
 
 **Task:**
 > Goal: turn the raw archive into delay facts in TimescaleDB, and backfill from 25 Nov 2026.

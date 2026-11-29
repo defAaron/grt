@@ -19,6 +19,19 @@ Load a static ZIP in one transaction keyed by (feed_type, sha256). Preserve the 
 
 ## Running the publisher and tests
 
-With the Compose Redis service running, run `uv run python -m ingest.poller --archive ~/grt-archive`. Each invocation scans the realtime archive once. Redis tracks published relative paths per stream. Keep the streams and their publication sets together in the same Redis database. Each database corresponds to one archive. A repeated pass picks up late-arriving files and skips published ones.
+With the Compose Redis service running, run `uv run python -m ingest.poller --archive ~/grt-archive`. Each invocation scans the realtime and static archives once and creates the processor consumer group on each of the four streams from ID 0-0. Consumers read with XREADGROUP and acknowledge with XACK after committing their work. Redis tracks published relative paths per stream. Use --watch for a continuous 15-second rescan. Keep the streams and their publication sets together in the same Redis database. Each database corresponds to one archive. A repeated pass picks up late-arriving files and skips published ones.
 
 Run `GRT_TEST_COMPOSE=1 uv run pytest` for the full suite. The migration test uses the repository Compose file with its own temporary project, volume and container. Compose also applies the SQL automatically when initializing a new development database. For an existing Stage 1 volume, apply the migration once with `docker compose exec -T timescale sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` reading stdin from `db/migrations/0001_contracts.sql`.
+
+## Daily static refresh
+
+The recorder already fetches both ZIPs every six hours. The refresh worker reads archived ZIPs, expands the service calendar and loads each distinct feed hash in one database transaction. It runs on startup and every 24 hours. Each worker mounts the archive read-only.
+
+With the database migration applied, start the local workers from the repository root. Set GRT_ARCHIVE_DIR to the archive root if it differs from ~/grt-archive.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.ingest.yml up -d --build poller static-refresh
+docker compose -f docker-compose.yml -f docker-compose.ingest.yml logs static-refresh
+```
+
+For a single import, set the usual libpq environment variables (PGHOST, PGUSER, PGDATABASE, PGPASSWORD) and run `uv run python -m ingest.static_refresh --archive ~/grt-archive`.
