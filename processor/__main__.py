@@ -39,7 +39,11 @@ def replay(conn, archive: Path, days: list[str]) -> Counter:
     counts = Counter()
     for feed, path in archive_snapshots(archive, days):
         try:
-            msg = parse_feed(gzip.decompress(path.read_bytes()))
+            raw = gzip.decompress(path.read_bytes())
+            if not raw:  # GRT occasionally answers 200 with an empty body; the recorder keeps it
+                counts["empty"] += 1
+                continue
+            msg = parse_feed(raw)
             if not msg.header.HasField("timestamp"):
                 raise ValueError("missing header timestamp")
         except (DecodeError, OSError, ValueError, EOFError) as exc:
