@@ -88,6 +88,8 @@ For one trip instance (`start_date`, `trip_id`) and scheduled stop, in the stati
 
 STOPPED_AT is too sparse for bus to be the only signal, so the stable drop-off carries most bus arrivals. Bus TU freezes the passed stop's time and keeps it about two minutes (median drop-off 129–132 s after STOPPED_AT), and 99.7% of last bus predictions are at or before the drop-off header. Requiring stability removes the few large bus errors. The fallback's agreement is measured only where STOPPED_AT also exists, which is a biased subset. Re-run `rule_eval` on the merged archive before quoting any figure. The archive had 1 unreadable bus and 5 unreadable ION snapshot files across these days. Replay skips and counts them, but `ingest.poller` still raises on them (follow-up in `ingest/`).
 
+Replaying the Mac archive's 28 Nov UTC day into the local Compose database processed 9,709 snapshots. It skipped 41 empty HTTP 200 bodies (the manifest records `bytes: 0`) and 1 corrupt file. It wrote 466,353 trip-update rows, 188,331 vehicle-position rows, 10,852,899 stop facts and 65,988 realized arrivals in 16 min. A second pass left all four counts unchanged.
+
 `tests/test_processor.py` replays a committed 5.5-minute window recorded on 28 Nov (`tests/fixtures/replay`, rebuilt by `tests/build_replay_fixture.py`) twice. It checks that row counts are unchanged, that delay matches `stop_times` in America/Toronto, that no fact joins a schedule outside its window, and that every realized arrival matches `rule_eval`.
 
 **Task:**
