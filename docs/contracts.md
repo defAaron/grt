@@ -17,6 +17,28 @@ Insert vehicle positions and trip updates with ON CONFLICT (feed_type, header_ti
 
 Load a static ZIP in one transaction keyed by (feed_type, sha256). Preserve the earliest first_seen on replay. Within each version namespace every GTFS identifier by version_id. Expand the weekly calendar and apply added and removed service dates into service_days. Choose the matching mode's most recently observed version with first_seen at or before the observation and an inclusive window covering the trip service date. Verify service_days for the trip, then join stop_times by version, trip and sequence. Leave unmatched observations unresolved. Persist the selected version on derived facts.
 
+## Processor
+
+Migration `0002_processor.sql` adds `gtfs_time(service_date, seconds)` (noon minus 12 h in America/Toronto), `vehicle_positions.start_date`, `stop_arrival_facts.delay_seconds` (predicted − scheduled, NULL without a prediction), and `realized_arrivals`, one row per scheduled stop visit with `source` `stopped_at` or `stable_dropoff`. It also adds the `arrival_delays` view (realized − scheduled per stop). It drops the unused per-snapshot `stop_arrival_facts.realized_at`. For an existing database apply it once the same way as 0001.
+
+Each TU or VP snapshot is written in one transaction. Realtime sequences map to the schedule as documented in [stages.md](stages.md#stage-2-ingest-core-orchestration-branch-thu-26--sun-29-nov-1721-h). A TU `stop_id` that disagrees with `stop_times` leaves that stop unresolved. Replaying a snapshot changes no rows. Process each trip's TU snapshots in header order, because drop-off compares a snapshot with the trip's previous one.
+
+```sh
+# libpq variables as for the static refresh
+uv run python -m processor --archive ~/grt-archive --day 2026-11-28   # replay UTC archive days
+uv run python -m processor                                            # consume grt.tu and grt.vp
+```
+
+The stream consumer reads its own pending entries first, then new ones, and acknowledges each entry after its transaction commits.
+
+```sql
+-- Past day's realized delays at one stop
+SELECT scheduled_at, realized_at, delay_seconds, route_id, source
+FROM arrival_delays
+WHERE stop_id = '<stop_id>' AND realized_at > now() - interval '1 day'
+ORDER BY scheduled_at;
+```
+
 ## Running the publisher and tests
 
 With the Compose Redis service running, run `uv run python -m ingest.poller --archive ~/grt-archive`. Each invocation scans the realtime and static archives once and creates the processor consumer group on each of the four streams from ID 0-0. Consumers read with XREADGROUP and acknowledge with XACK after committing their work. Redis tracks published relative paths per stream. Use --watch for a continuous 15-second rescan. Keep the streams and their publication sets together in the same Redis database. Each database corresponds to one archive. A repeated pass picks up late-arriving files and skips published ones.
