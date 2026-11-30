@@ -27,7 +27,7 @@ services:
         condition: service_healthy
   watchdog:
     <<: *worker
-    command: [quality.watchdog, --every, "300"]
+    command: [quality.watchdog, --archive, /archive, --every, "60"]
     environment:
       PGHOST: timescale
       PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
