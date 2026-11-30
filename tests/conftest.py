@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -20,6 +22,43 @@ needs_db = pytest.mark.skipif(
     os.getenv("GRT_TEST_COMPOSE") != "1" and not os.getenv("GRT_TEST_PG_DSN"),
     reason="requires Docker (GRT_TEST_COMPOSE=1) or GRT_TEST_PG_DSN",
 )
+needs_redis = pytest.mark.skipif(
+    os.getenv("GRT_TEST_COMPOSE") != "1" and not os.getenv("GRT_TEST_REDIS_URL"),
+    reason="requires Docker (GRT_TEST_COMPOSE=1) or GRT_TEST_REDIS_URL",
+)
+
+
+@contextmanager
+def container(image, port, *options):
+    cid = subprocess.check_output(
+        ["docker", "run", "-d", "-p", f"127.0.0.1::{port}", *options, image], text=True
+    ).strip()
+    try:
+        addr = subprocess.check_output(["docker", "port", cid, str(port)], text=True).strip()
+        yield int(addr.rsplit(":", 1)[1])
+    finally:
+        subprocess.run(["docker", "rm", "-fv", cid], check=True, capture_output=True)
+
+
+@pytest.fixture
+def redis():
+    """An empty Redis: database 0 of GRT_TEST_REDIS_URL (flushed) or a throwaway container."""
+    from redis import Redis
+
+    url = os.getenv("GRT_TEST_REDIS_URL")
+    if url:
+        with Redis.from_url(url, decode_responses=True) as client:
+            client.flushdb()
+            yield client
+        return
+    with container("redis:7.4-alpine", 6379) as port, Redis(port=port, decode_responses=True) as client:
+        for _ in range(50):
+            try:
+                client.ping()
+                break
+            except Exception:  # noqa: BLE001 - still starting
+                time.sleep(0.1)
+        yield client
 
 
 @pytest.fixture(scope="session")
@@ -29,8 +68,6 @@ def pg_server():
     if dsn:
         yield dsn
         return
-    from tests.test_friday import container
-
     with container(
         "timescale/timescaledb:2.17.2-pg16",
         5432,
