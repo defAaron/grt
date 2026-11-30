@@ -36,8 +36,13 @@ def archive_snapshots(archive: Path, days: list[str]):
 
 
 def replay(conn, archive: Path, days: list[str]) -> Counter:
-    counts = Counter()
-    for feed, path in archive_snapshots(archive, days):
+    return replay_paths(conn, archive_snapshots(archive, days))
+
+
+def replay_paths(conn, snapshots, counts: Counter | None = None) -> Counter:
+    """Process (feed, path) pairs in the given order; count empty and unreadable files."""
+    counts = Counter() if counts is None else counts
+    for feed, path in snapshots:
         try:
             raw = gzip.decompress(path.read_bytes())
             if not raw:  # GRT occasionally answers 200 with an empty body; the recorder keeps it
