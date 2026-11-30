@@ -12,8 +12,8 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 | --- | --- | ---: | --- | --- | --- |
 | 0. Raw recorder | Wed 25 Nov | — | — | — | Urgent, about 50 lines, and on the critical path. Coordination overhead would delay recording. *(Done.)* |
 | 1. Scaffold + fetch CLI | Wed 25 Nov | ~7 | — | — | Light boilerplate with a single owner. Scaffolding touches every top-level path, so parallel branches would collide. *(Done.)* |
-| 2. Ingest core | Thu 26 – Sun 29 Nov | ~17–21 | **`[orchestration]`** | **`[branch]`** | The heaviest block: schema, poller, static refresh, processor, backfill. These split cleanly once the schema and stream contracts are fixed. The realized-arrival rule is uncertain enough to need a **spike** against the recorded archive. |
-| 3. Tests, CI, watchdog | Sun 29 – Mon 30 Nov | ~8–9 | **`[orchestration]`** | **`[branch]`** | Many independent test suites and alert rules, packed into about a day and a half. Proving that CI actually blocks a bad merge needs an **isolated test** branch that is designed to fail. |
+| 2. Ingest core | Thu 26 – Sun 29 Nov | ~17–21 | **`[orchestration]`** | **`[branch]`** | The heaviest block: schema, poller, static refresh, processor, backfill. These split cleanly once the schema and stream contracts are fixed. The realized-arrival rule is uncertain enough to need a **spike** against the recorded archive. *(Done Mon 30 Nov, one day late.)* |
+| 3. Tests, CI, watchdog | Sun 29 – Mon 30 Nov | ~8–9 | **`[orchestration]`** | **`[branch]`** | Many independent test suites and alert rules, packed into about a day and a half. Proving that CI actually blocks a bad merge needs an **isolated test** branch that is designed to fail. *(Done Mon 30 Nov, except live webhook paging, which needs a webhook URL.)* |
 | 4. API, map, observability, cutover | Core: Tue 1 – Thu 3 Dec; cutover: Mon 14 – Sun 20 Dec | ~15–18 core; cutover within the 14–20 Dec block (~2–3) | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. The 20 Dec static cutover is risky, so it gets a **spike** before any fix lands. |
 | 5a. Deploy | Fri 4 Dec | ~5–6, shared with 5d | — | — | Sequential ops on a real host that need human credentials, DNS, and TLS. Done on one `feat/deploy` branch. |
 | 5b. Baseline model + model card | v0 Sat 5 Dec; final Wed 23 – Thu 24 Dec | ~2 (v0) + ~4–6 (final) | — | — | One sequential chain: labels, split, baseline, eval, card. |
@@ -91,6 +91,40 @@ STOPPED_AT is too sparse for bus to be the only signal, so the stable drop-off c
 Replaying the Mac archive's 28 Nov UTC day into the local Compose database processed 9,709 snapshots. It skipped 41 empty HTTP 200 bodies (the manifest records `bytes: 0`) and 1 corrupt file. It wrote 466,353 trip-update rows, 188,331 vehicle-position rows, 10,852,899 stop facts and 65,988 realized arrivals in 16 min. A second pass left all four counts unchanged.
 
 `tests/test_processor.py` replays a committed 5.5-minute window recorded on 28 Nov (`tests/fixtures/replay`, rebuilt by `tests/build_replay_fixture.py`) twice. It checks that row counts are unchanged, that delay matches `stop_times` in America/Toronto, that no fact joins a schedule outside its window, and that every realized arrival matches `rule_eval`.
+
+
+**Mon 30 Nov: Stage 2 closed** (one day late; planned Sun 29 Nov). The processor (PR #4) and poller skip handling (PR #5) merged after the full Compose suite passed. The static expiry job and acceptance query (PR #6) merged the same way. The backfill code merged with this note.
+
+- **Poller.** Empty bodies and files that fail to decompress or parse are counted as `empty` or `unreadable`, remembered in `<stream>:skipped:v1`, and never retried. `tests/test_poller.py` covers this.
+- **Archive merge.** `processor.backfill manifest` lists every realtime file from `~/grt-archive` (primary, the Mac LaunchAgent) and `~/grt-archive-grokbot`, keeping the first archive's file on a duplicate feed + fetch time. Nothing under either archive is copied, linked or written. The manifest and its summary are in `data/backfill/manifest-2026-11-30.*` (local, gitignored), cut off at fetch time 1796073539322 (30 Nov 21:18 UTC). It holds 40,959 files and found no duplicates. The grokbot copy is still the one taken on 26 Nov (27 MB): it added 702 files on 25–26 Nov at about one poll per 10 minutes. A fresh copy of `/workspace/grt-archive` was not available from this Mac (`grokbot` does not resolve), so the merge should be re-run after the next copy.
+- **Backfill.** `processor.backfill run` replayed 25–30 Nov through `processor.__main__.replay_paths`, the same per-snapshot code as `python -m processor --archive`, into the local Compose database. Counts are by UTC archive day: rows by feed header time, realized arrivals by the header that produced them. Skipped files are recorded as-is in the archive (empty bodies are `bytes: 0` in the manifest).
+
+| UTC day | Files | Snapshots | Empty | Unreadable | TU rows | VP rows | Stop facts | Realized arrivals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 25 Nov (from 19:56) | 1,287 | 1,282 | 5 | 0 | 110,963 | 48,905 | 2,578,665 | 19,422 |
+| 26 Nov | 9,983 | 9,930 | 47 | 6 | 719,999 | 293,481 | 16,478,512 | 98,171 |
+| 27 Nov | 5,027 | 4,997 | 30 | 0 | 362,905 | 154,888 | 8,466,807 | 63,521 |
+| 28 Nov | 9,751 | 9,709 | 41 | 1 | 466,353 | 188,331 | 10,852,899 | 66,799 |
+| 29 Nov | 10,868 | 10,805 | 59 | 4 | 429,802 | 177,177 | 10,059,988 | 60,560 |
+| 30 Nov (to 21:18) | 4,043 | 4,021 | 22 | 0 | 186,578 | 79,425 | 4,053,430 | 35,088 |
+
+28 Nov has 811 more realized arrivals than the single-day load on 28 Nov: drop-offs just after midnight UTC now see the trip's previous snapshot from 27 Nov. Its other counts are identical. The database is 21 GB.
+
+- **Known gaps** (fetch intervals over 2 minutes in the merged manifest, bus_tu; the other feeds match within a gap or two):
+
+| UTC day | Gaps | Missing minutes | Longest |
+| --- | ---: | ---: | ---: |
+| 25 Nov | 9 | 105.6 | 24.3 |
+| 26 Nov | 20 | 240.8 | 38.8 |
+| 27 Nov | 27 | 810.9 | 61.0 |
+| 28 Nov | 8 | 244.1 | 49.9 |
+| 29 Nov | 6 | 91.7 | 59.6 |
+| 30 Nov (to 21:18) | 29 | 783.8 | 52.3 |
+
+The gaps follow the Mac sleeping. The grokbot copy only covers 25–26 Nov, so 27 and 30 Nov are each missing about 13 hours.
+
+- **Static expiry job.** The Compose `watchdog` service evaluates `static_expiry` from the versioned tables every 60 s. On the local database it computes bus_static 2026-12-20 and ion_static 2028-07-03, so the bus page first fires on 13 Dec.
+- **Acceptance.** `quality/sql/uw_station_yesterday.sql` returns yesterday's realized delays at University of Waterloo Station (bus stops 1078/1223/1260/1262/1264 and ION 6004/6120). For 29 Nov it returned 325 rows: 210 bus (182 from STOPPED_AT), 55 northbound ION and 60 southbound ION.
 
 **Task:**
 > Goal: turn the raw archive into delay facts in TimescaleDB, and backfill from 25 Nov 2026.
