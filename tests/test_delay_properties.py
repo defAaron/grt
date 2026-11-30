@@ -30,10 +30,12 @@ def hms(seconds: int) -> str:
 
 
 @given(DAYS, SECONDS)
+@example(date(2026, 11, 1), 0)
 def test_unix_round_trip(day, seconds):
     at = scheduled(day, seconds)
     unix = at.timestamp()
-    assert datetime.fromtimestamp(unix, TORONTO) == at
+    # Compare instants in UTC: PEP 495 makes ambiguous local times (fall back) never equal across zones.
+    assert datetime.fromtimestamp(unix, TORONTO).astimezone(UTC) == at
     assert int(unix - scheduled(day, 0).timestamp()) == seconds
 
 
