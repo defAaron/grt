@@ -106,9 +106,21 @@ def pg(pg_server):
             admin.execute(f"DROP DATABASE {name} WITH (FORCE)")
 
 
-def calendar_only_zip(path: Path, last_day: date, days: int = 14, stop_ids=("1", "2")) -> Path:
-    """A minimal GTFS zip whose only service runs daily via calendar_dates up to last_day."""
+def calendar_only_zip(
+    path: Path,
+    last_day: date,
+    days: int = 14,
+    stop_ids=("1", "2"),
+    times=None,
+    first_seq: int = 1,
+    trip_id: str = "T1",
+) -> Path:
+    """A minimal GTFS zip: one trip whose service runs daily via calendar_dates up to last_day.
+
+    `times` gives each stop's HH:MM:SS (values past 24:00:00 allowed); sequences start at first_seq.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
+    times = times or [f"23:5{i}:00" for i in range(len(stop_ids))]
     dates = [last_day - timedelta(days=n) for n in range(days)]
     with ZipFile(path, "w") as z:
         z.writestr(
@@ -121,11 +133,14 @@ def calendar_only_zip(path: Path, last_day: date, days: int = 14, stop_ids=("1",
             "stop_id,stop_name,stop_lat,stop_lon\n"
             + "".join(f"{s},Stop {s},43.47,-80.54\n" for s in stop_ids),
         )
-        z.writestr("trips.txt", "route_id,service_id,trip_id\nR,S,T1\n")
+        z.writestr("trips.txt", f"route_id,service_id,trip_id\nR,S,{trip_id}\n")
         z.writestr(
             "stop_times.txt",
             "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
-            + "".join(f"T1,23:5{i}:00,23:5{i}:00,{s},{i + 1}\n" for i, s in enumerate(stop_ids)),
+            + "".join(
+                f"{trip_id},{t},{t},{s},{first_seq + i}\n"
+                for i, (s, t) in enumerate(zip(stop_ids, times, strict=True))
+            ),
         )
         z.writestr(
             "calendar_dates.txt",
