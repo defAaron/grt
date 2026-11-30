@@ -18,6 +18,23 @@ import psycopg
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+# CI runs each group as its own step; every test lands in exactly one group.
+GROUPS = {
+    "property": {"test_delay_properties.py", "test_realized_rule.py"},
+    "replay": {"test_processor.py", "test_replay_quality.py"},
+}
+
+
+def pytest_configure(config):
+    for group in ("unit", "property", "replay"):
+        config.addinivalue_line("markers", f"{group}: CI step '{group} tests'")
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        name = item.path.name
+        group = next((g for g, files in GROUPS.items() if name in files), "unit")
+        item.add_marker(getattr(pytest.mark, group))
 needs_db = pytest.mark.skipif(
     os.getenv("GRT_TEST_COMPOSE") != "1" and not os.getenv("GRT_TEST_PG_DSN"),
     reason="requires Docker (GRT_TEST_COMPOSE=1) or GRT_TEST_PG_DSN",
