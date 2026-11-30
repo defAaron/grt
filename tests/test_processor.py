@@ -65,10 +65,7 @@ def test_replay_recorded_window_is_idempotent(pg):
            WHERE delay_seconds IS DISTINCT FROM
                  extract(epoch FROM predicted_at - scheduled_at)::integer"""
     ).fetchone() == (0,)
-    zips = {
-        feed: next((REPLAY / "static" / feed).glob("*/*.zip"))
-        for feed in ("bus_static", "ion_static")
-    }
+    zips = {feed: next((REPLAY / "static" / feed).glob("*/*.zip")) for feed in ("bus_static", "ion_static")}
     for feed_type, static in (("bus_tu", "bus_static"), ("ion_tu", "ion_static")):
         trip, seq, day, sched, predicted, delay = pg.execute(
             """SELECT trip_id, stop_sequence, service_date, scheduled_at, predicted_at, delay_seconds
@@ -114,6 +111,4 @@ def test_replay_recorded_window_is_idempotent(pg):
     assert {s for _, s in got.values()} == {"stopped_at", "stable_dropoff"}
     assert len(got) >= 5
     assert got == want
-    assert pg.execute(
-        "SELECT count(*) FROM arrival_delays WHERE delay_seconds IS NULL"
-    ).fetchone() == (0,)
+    assert pg.execute("SELECT count(*) FROM arrival_delays WHERE delay_seconds IS NULL").fetchone() == (0,)
