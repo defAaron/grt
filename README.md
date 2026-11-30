@@ -1,5 +1,7 @@
 # GRT / ION real-time delay pipeline
 
+[![ci](https://github.com/defAaron/grt/actions/workflows/ci.yml/badge.svg)](https://github.com/defAaron/grt/actions/workflows/ci.yml)
+
 An unofficial student project. It is not affiliated with Grand River Transit or the Region of Waterloo.
 
 GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how late a bus is. It also gives no warning when the feed goes stale. This project:
