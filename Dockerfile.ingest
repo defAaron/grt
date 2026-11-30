@@ -4,6 +4,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY common common
 COPY ingest ingest
+COPY quality quality
 COPY recorder recorder
 RUN uv sync --locked --no-dev --no-editable
 ENTRYPOINT ["/app/.venv/bin/python", "-m"]
