@@ -218,6 +218,17 @@ Replaying the Mac archive's 28 Nov UTC day into the local Compose database proce
 
 ## Stage 3: Tests, CI, watchdog `[orchestration]` `[branch]` (Sun 29 – Mon 30 Nov, ~8–9 h)
 
+**Mon 30 Nov progress: Stage 3 closed, except live webhook paging.** Merged through PRs #7–#10, each one after the local Compose suite passed, and PR #10 also passed its first Actions run.
+
+- **Unit and property tests** (`tests/test_delay_properties.py`, `tests/test_realized_rule.py`). SQL `gtfs_time` matches a UTC-arithmetic reference on random dates and times up to 30:00:00. Also covered: DST change days, times past 24:00:00, `delay_seconds = predicted − scheduled` through the processor, bus/ION sequence offsets, TU `stop_id` mismatches, stable versus unstable drop-off, SKIPPED stops, and the earliest STOPPED_AT overriding the fallback in any snapshot order. Hypothesis caught two bugs in the test reference itself: aware arithmetic within one zone, and ambiguous fall-back comparisons. Neither was a processor bug.
+- **Replay tests** (`tests/test_processor.py`, `tests/test_replay_quality.py`) on the committed 28 Nov pack:
+  - Pinned row counts (3,045 / 1,212 / 71,838 / 360) and four known delays, checked against an independent `stop_times` computation.
+  - An expired bus schedule, and an expired version seen after the valid one. RT never joins an expired version.
+  - A recorded empty 200 body is skipped, and `stale_feed` fires.
+- **Watchdog** (`quality/watchdog.py`, Compose service `watchdog`, every 60 s). Rules: `stale_feed` (newest readable header > 90 s), `recorder_heartbeat` (> 120 s), `missing_vehicles` (under half the hour's 14-day median, once 3 days of history exist), and `static_expiry` (≤ 7 days). Each pages `GRT_ALERT_WEBHOOK` once on firing and once on resolve, and fires once on its test trigger (`tests/test_watchdog.py`). **Open:** no real webhook URL is configured yet, so live alerts are only logged.
+- **CI** (`.github/workflows/ci.yml`). The `ci` job runs ruff, then unit (30), property (14) and replay (6) tests against Redis and TimescaleDB service containers. The first run on PR #10 passed in 1 min 55 s. Branch protection on `main` requires `ci` and applies to admins.
+- **Gate proof** (`test/s3-5-ci-gate-proof`, PR #11). The branch corrupted one replay fixture. Run 46519641368 failed three replay tests, and GitHub reported the PR `BLOCKED`. The PR is closed and the branch deleted.
+
 **Task:**
 > Goal: a CI gate on `main`, plus a watchdog that pages on stale feeds and static expiry.
 > Repo: this repo; see docs/plan.md §4 and §5. Fixtures come from recorded `.pb` files in the archive.
