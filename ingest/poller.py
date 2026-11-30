@@ -2,9 +2,12 @@
 
 import argparse
 import gzip
+import sys
 import time
+from collections import Counter
 from pathlib import Path
 
+from google.protobuf.message import DecodeError
 from redis import Redis
 from redis.exceptions import ResponseError
 
@@ -29,7 +32,12 @@ def ensure_groups(client: Redis, group: str) -> None:
                 raise
 
 
-def publish_once(archive: Path, client: Redis, group: str = "processor") -> int:
+def publish_once(
+    archive: Path, client: Redis, group: str = "processor", skipped: Counter | None = None
+) -> int:
+    """Publish unseen archive files. Empty or unreadable files are counted in `skipped`
+    ("empty", "unreadable"), remembered per stream and never retried; the files stay untouched."""
+    skipped = Counter() if skipped is None else skipped
     rt = archive / "rt"
     if not rt.is_dir():
         raise ValueError(f"missing realtime archive: {rt}")
@@ -40,20 +48,35 @@ def publish_once(archive: Path, client: Redis, group: str = "processor") -> int:
         static = feed.endswith("_static")
         directory = archive / ("static" if static else "rt") / feed
         seen = f"{stream}:published:v1"
+        bad = f"{stream}:skipped:v1"
         for day in directory.glob("*"):
             paths = list(day.glob("*.zip" if static else "*.pb.gz"))
             if not paths:
                 continue
             keys = [path.relative_to(archive).as_posix() for path in paths]
-            for path, key, sent in zip(paths, keys, client.smismember(seen, keys), strict=True):
-                if not sent:
+            sent = client.smismember(seen, keys)
+            dropped = client.smismember(bad, keys)
+            for path, key, done, skip in zip(paths, keys, sent, dropped, strict=True):
+                if not done and not skip:
                     pending.append((int(path.name.split(".")[0]), path, key, feed, stream, seen))
 
     for timestamp, path, key, feed, stream, seen in sorted(pending):
-        raw = path.read_bytes()
-        if path.suffix == ".gz":
-            raw = gzip.decompress(raw)
-        _, record = stream_record(feed, timestamp, raw, key)
+        try:
+            raw = path.read_bytes()
+            if path.suffix == ".gz":
+                raw = gzip.decompress(raw)
+            if not raw:
+                reason = "empty"  # GRT sometimes answers 200 with an empty body
+            else:
+                _, record = stream_record(feed, timestamp, raw, key)
+                reason = None
+        except (DecodeError, ValueError, OSError, EOFError) as exc:
+            reason = "unreadable"
+            print(f"skip unreadable {key}: {exc}", file=sys.stderr)
+        if reason:
+            client.sadd(f"{stream}:skipped:v1", key)
+            skipped[reason] += 1
+            continue
         args = [value for pair in record.fields().items() for value in pair]
         published += client.eval(PUBLISH, 2, stream, seen, key, *args)
     return published
@@ -68,7 +91,9 @@ def main():
     args = parser.parse_args()
     with Redis.from_url(args.redis_url) as client:
         while True:
-            print(f"Published {publish_once(args.archive, client, args.group)} snapshots", flush=True)
+            skipped = Counter()
+            published = publish_once(args.archive, client, args.group, skipped)
+            print(f"Published {published} snapshots, skipped {dict(skipped)}", flush=True)
             if not args.watch:
                 break
             time.sleep(15)
