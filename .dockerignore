@@ -8,4 +8,6 @@
 !ingest/*.py
 !recorder/
 !recorder/*.py
+!quality/
+!quality/*.py
 **/__pycache__/

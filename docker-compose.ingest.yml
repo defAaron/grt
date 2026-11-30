@@ -25,3 +25,15 @@ services:
     depends_on:
       timescale:
         condition: service_healthy
+  watchdog:
+    <<: *worker
+    command: [quality.watchdog, --every, "300"]
+    environment:
+      PGHOST: timescale
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      GRT_ALERT_WEBHOOK: ${GRT_ALERT_WEBHOOK:-}
+    depends_on:
+      timescale:
+        condition: service_healthy
