@@ -39,6 +39,18 @@ WHERE stop_id = '<stop_id>' AND realized_at > now() - interval '1 day'
 ORDER BY scheduled_at;
 ```
 
+## Backfill
+
+Backfill replays several archives without touching them. `manifest` lists every realtime file, primary archive first, keeping one file per feed + fetch time and stopping at `--until-ms` (default now). `run` replays the manifest one UTC day at a time through the same per-snapshot code as `python -m processor --archive` and prints per-day counts. Load each archive's schedules first.
+
+```sh
+uv run python -m ingest.static_refresh --archive ~/grt-archive
+uv run python -m ingest.static_refresh --archive ~/grt-archive-grokbot
+uv run python -m processor.backfill manifest --archive ~/grt-archive --archive ~/grt-archive-grokbot \
+    --out data/backfill/manifest-<date>.csv
+uv run python -m processor.backfill run --manifest data/backfill/manifest-<date>.csv
+```
+
 ## Running the publisher and tests
 
 With the Compose Redis service running, run `uv run python -m ingest.poller --archive ~/grt-archive`. Each invocation scans the realtime and static archives once and creates the processor consumer group on each of the four streams from ID 0-0. Consumers read with XREADGROUP and acknowledge with XACK after committing their work. Redis tracks published relative paths per stream. Use --watch for a continuous 15-second rescan. Keep the streams and their publication sets together in the same Redis database. Each database corresponds to one archive. A repeated pass picks up late-arriving files and skips published ones. Empty bodies (recorded with `bytes: 0`) and files that fail to decompress or parse are counted as `empty` or `unreadable`, added to `<stream>:skipped:v1`, and not retried. The archive files are left as recorded.

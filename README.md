@@ -12,7 +12,7 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 4. trains a delay model and compares it with GRT's own predictions
 5. serves an "Is my bus late?" page for UW students
 
-**Status:** Stage 0 is live: the raw recorder has run 24/7 since 25 Nov 2026 (see [recorder/README.md](recorder/README.md)). Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core) is next.
+**Status:** Stage 0 is live: the raw recorder has run 24/7 since 25 Nov 2026 (see [recorder/README.md](recorder/README.md)). Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core: processor, backfill from 25 Nov, static expiry alert) and Stage 3 (tests, CI gating `main`, watchdog) closed on 30 Nov. Stage 4 (API, map, observability) is next.
 
 ## Develop
 
