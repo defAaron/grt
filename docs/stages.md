@@ -61,6 +61,37 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 
 The realized-arrival spike found 185 distinct trip-instance/stop-sequence observations with explicit STOPPED_AT in the first 20 bus position files from the local 25 Nov archive. The sampled vehicles omit stop_id, so resolve the sequence through the versioned schedule. The first stopped observation is an arrival estimate at polling resolution. Next, test coverage against trip updates and evaluate the stable-prediction/drop-off fallback before backfill. The grokbot archive copy remains pending.
 
+**Sat 28 Nov progress.** PR #3 merged into `main` after `ruff` and the full Compose suite passed locally (19 tests; no GitHub Actions workflow exists until Stage 3). The s2-4 spike is closed and its finding re-implemented on `feat/s2-3-processor` as `processor/rule_eval.py`. The processor loads TU and VP snapshots into TimescaleDB with the rule below.
+
+**Realized-arrival rule (final).** Measured with `uv run python -m processor.rule_eval ~/grt-archive <day> --mode <bus|ion>` on the Mac archive for 26 and 28 Nov UTC (the two complete days; 27 Nov has sleep gaps). Every realtime sequence is first mapped to the schedule's `stop_sequence`:
+
+| Feed | Static `stop_sequence` | Evidence |
+| --- | --- | --- |
+| bus TU | realtime value | TU `stop_id` matches `stop_times` at the same sequence for 99.9% of sampled updates |
+| ION TU | realtime value − 1 | ION schedule counts from 0, realtime from 1; TU `stop_id` matches at −1 for every sampled update |
+| bus and ION VP `STOPPED_AT` | `current_stop_sequence` − 1 | on 28 Nov the reported position is within 50 m of the stop at −1 for 98% of bus and 88% of ION first-stopped observations, and under 1% at the reported sequence |
+
+For one trip instance (`start_date`, `trip_id`) and scheduled stop, in the static version in effect:
+
+1. **STOPPED_AT.** The earliest `VehiclePosition` timestamp (header time if absent) with `current_status = STOPPED_AT` at that stop is the realized arrival (`source = stopped_at`). It overrides the fallback.
+2. **Stable drop-off.** Otherwise, when the stop was in the trip's previous trip update but now sits before the first predicted stop while the trip is still in the feed, and its last two predictions differ by at most 30 s, the last prediction is the realized arrival (`source = stable_dropoff`).
+3. **Otherwise** the stop has no realized arrival. Stops marked SKIPPED or NO_DATA never carry a prediction.
+
+| Measure | bus 26 Nov | bus 28 Nov | ION 26 Nov | ION 28 Nov |
+| --- | ---: | ---: | ---: | ---: |
+| Stops dropped while trip present | 98,980 | 69,164 | 2,780 | 1,976 |
+| …with a STOPPED_AT observation | 9.5% | 7.9% | 76.9% | 76.0% |
+| …with a stable last prediction | 95.9% | 93.5% | 89.8% | 81.3% |
+| Stable fallback within 30 s of STOPPED_AT | 95.8% | 97.5% | 80.0% | 79.3% |
+| Unstable fallback within 30 s of STOPPED_AT | 46.2% (n=104) | 16.7% (n=54) | 75.1% | 70.6% |
+| Drop-off header within 30 s of STOPPED_AT | 0.1% | 0.1% | 94.9% | 90.6% |
+
+STOPPED_AT is too sparse for bus to be the only signal, so the stable drop-off carries most bus arrivals. Bus TU freezes the passed stop's time and keeps it about two minutes (median drop-off 129–132 s after STOPPED_AT), and 99.7% of last bus predictions are at or before the drop-off header. Requiring stability removes the few large bus errors. The fallback's agreement is measured only where STOPPED_AT also exists, which is a biased subset. Re-run `rule_eval` on the merged archive before quoting any figure. The archive had 1 unreadable bus and 5 unreadable ION snapshot files across these days. Replay skips and counts them, but `ingest.poller` still raises on them (follow-up in `ingest/`).
+
+Replaying the Mac archive's 28 Nov UTC day into the local Compose database processed 9,709 snapshots. It skipped 41 empty HTTP 200 bodies (the manifest records `bytes: 0`) and 1 corrupt file. It wrote 466,353 trip-update rows, 188,331 vehicle-position rows, 10,852,899 stop facts and 65,988 realized arrivals in 16 min. A second pass left all four counts unchanged.
+
+`tests/test_processor.py` replays a committed 5.5-minute window recorded on 28 Nov (`tests/fixtures/replay`, rebuilt by `tests/build_replay_fixture.py`) twice. It checks that row counts are unchanged, that delay matches `stop_times` in America/Toronto, that no fact joins a schedule outside its window, and that every realized arrival matches `rule_eval`.
+
 **Task:**
 > Goal: turn the raw archive into delay facts in TimescaleDB, and backfill from 25 Nov 2026.
 > Repo: this repo; see docs/architecture.md (layout), docs/data-sources.md (schema facts), docs/plan.md §2, §4, §7.
