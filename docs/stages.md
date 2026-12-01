@@ -121,10 +121,43 @@ Replaying the Mac archive's 28 Nov UTC day into the local Compose database proce
 | 29 Nov | 6 | 91.7 | 59.6 |
 | 30 Nov (to 21:18) | 29 | 783.8 | 52.3 |
 
-The gaps follow the Mac sleeping. The grokbot copy only covers 25–26 Nov, so 27 and 30 Nov are each missing about 13 hours.
+The gaps follow the Mac sleeping. The grokbot copy only covered 25–26 Nov at this point. That run is superseded by the Tue 1 Dec re-run below.
 
 - **Static expiry job.** The Compose `watchdog` service evaluates `static_expiry` from the versioned tables every 60 s. On the local database it computes bus_static 2026-12-20 and ion_static 2028-07-03, so the bus page first fires on 13 Dec.
 - **Acceptance.** `quality/sql/uw_station_yesterday.sql` returns yesterday's realized delays at University of Waterloo Station (bus stops 1078/1223/1260/1262/1264 and ION 6004/6120). For 29 Nov it returned 325 rows: 210 bus (182 from STOPPED_AT), 55 northbound ION and 60 southbound ION.
+
+**Tue 1 Dec: backfill re-run on the merged archive.** Aaron re-synced grokbot's `/workspace/grt-archive` to `~/grt-archive-grokbot` (5,773 files, 99 MB, recorder manifests 25 Nov – 1 Dec; nothing existing overwritten). `processor.backfill manifest` built `data/backfill/manifest-2026-12-01.*` (local, gitignored; the 30 Nov manifest is kept) with `~/grt-archive` first, cut off at fetch time 1796145913747 (1 Dec 17:25 UTC). It holds 48,712 files and found no duplicate feed + fetch time. Neither archive was written to.
+
+The replay went into a fresh database, `grt_backfill`, built from `db/migrations` with both archives' schedules loaded, so no realized arrival computed across an old gap survives. The `grt` database still holds the 30 Nov run. Counts are by UTC archive day, defined as in the 30 Nov table.
+
+| UTC day | Files | Snapshots | Empty | Unreadable | TU rows | VP rows | Stop facts | Realized arrivals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 25 Nov (from 19:56) | 1,287 | 1,282 | 5 | 0 | 110,963 | 48,905 | 2,578,665 | 19,422 |
+| 26 Nov | 9,983 | 9,930 | 47 | 6 | 719,999 | 293,481 | 16,478,512 | 98,171 |
+| 27 Nov | 5,620 | 5,589 | 31 | 0 | 391,032 | 166,906 | 9,132,711 | 67,329 |
+| 28 Nov | 10,322 | 10,277 | 44 | 1 | 468,117 | 189,126 | 10,898,441 | 67,553 |
+| 29 Nov | 11,576 | 11,510 | 61 | 5 | 432,931 | 178,461 | 10,138,474 | 61,610 |
+| 30 Nov | 5,527 | 5,498 | 29 | 0 | 310,456 | 132,620 | 6,840,282 | 56,275 |
+| 1 Dec (to 17:25) | 4,397 | 4,352 | 44 | 1 | 228,773 | 101,883 | 5,461,964 | 43,740 |
+
+Total: 414,161 realized arrivals (369,452 stable drop-off, 44,709 STOPPED_AT); `grt_backfill` is 24 GB. 25–26 Nov match the 30 Nov run exactly, as expected, since that run already had grokbot's files for those days. The UW acceptance query for 30 Nov returns 424 rows.
+
+- **Remaining gaps** (fetch intervals over 2 minutes, bus_tu; the other feeds agree within a gap or two):
+
+| UTC day | Gaps | Missing minutes | Longest | Grokbot bus_tu files |
+| --- | ---: | ---: | ---: | ---: |
+| 25 Nov | 9 | 105.6 | 24.3 | 85 |
+| 26 Nov | 20 | 240.8 | 38.8 | 90 |
+| 27 Nov | 29 | 773.9 | 61.0 | 149 |
+| 28 Nov | 9 | 241.9 | 49.9 | 143 |
+| 29 Nov | 8 | 86.7 | 47.9 | 178 |
+| 30 Nov | 41 | 791.9 | 50.5 | 204 |
+| 1 Dec (to 17:25) | 25 | 545.3 | 59.6 | 140 |
+
+Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the Mac's sleep gaps into ~10-minute gaps rather than closing them. Missing minutes barely change. 27 and 30 Nov still lack about 13 h of 15–30 s data, and 1 Dec about 9 h so far, but those hours now have a snapshot roughly every 10 minutes. Gaps with no file from either recorder remain: the longest is 24–61 min per day. Grokbot's poll interval needs checking if it is meant to be the 24/7 primary.
+
+- **New bus schedule.** Both recorders fetched a new bus GTFS on 30 Nov (grokbot 21:22 UTC, Mac 22:13 UTC; same SHA-256). It runs 2026-11-30 to **2027-01-03**. ION is unchanged (ends 2028-07-03). Loaded into `grt` and `grt_backfill`, the expiry rule now computes 2027-01-03 for bus, so the 13 Dec page will not fire. The 20 Dec hard date in `CLAUDE.md` and `docs/plan.md` is left as-is pending Aaron's decision. Realtime from 30 Nov 21:22 UTC joins the new version.
+- **Known issue: wrong `start_date` on the switch night.** Between 04:00 and 07:00 UTC on 1 Dec (late evening of 30 Nov in Toronto), the bus feed sent `start_date = 20261201` for 22 trips that were running on the 30 Nov service day. Those trips also run on 1 Dec in the new schedule, so the join succeeds and 620 trip-stops get a delay of about −86,400 s. Some of the 565 realized arrivals on service date 1 Dec before 08:00 UTC come from these trips. No other hour shows this. Not fixed yet; the processor trusts the feed's `start_date`.
 
 **Task:**
 > Goal: turn the raw archive into delay facts in TimescaleDB, and backfill from 25 Nov 2026.
