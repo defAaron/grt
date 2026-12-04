@@ -1,6 +1,6 @@
 # Build stages
 
-These stages are derived from [plan.md §9](plan.md#9-build-first-milestones-25-november--24-december-2026). At about 5–6 h/day, **everything you build is done by Fri 4 Dec 2026**, and the public launch is **Sat 5 Dec**, while classes are still on. The project still ends **Thu 24 Dec**: after the build, the remaining time is monitoring, the 20 Dec static cutover, retraining the baseline, and freezing measured numbers. Hours come from the plan's day-by-day tables and are estimates, not a quota. A stage tagged **`[orchestration]`** is worked using the rules in [orchestration.md](orchestration.md). Its **Task** block below is what goes into the template's `## Task` section.
+These stages are derived from [plan.md §9](plan.md#9-build-first-milestones-25-november--24-december-2026). At about 5–6 h/day, **everything you build is done by Sun 6 Dec 2026**, and the public launch is **Mon 7 Dec**, while classes are still on. *Rescheduled Fri 4 Dec: the build slipped two days because no GRT work was done after Tue 1 Dec, so Stage 4, the deploy and the UW page had not started. Was: build done Fri 4 Dec, launch Sat 5 Dec. Dec 8 onward is unchanged.* The project still ends **Thu 24 Dec**: after the build, the remaining time is monitoring, the 20 Dec static cutover, retraining the baseline, and freezing measured numbers. Hours come from the plan's day-by-day tables and are estimates, not a quota. A stage tagged **`[orchestration]`** is worked using the rules in [orchestration.md](orchestration.md). Its **Task** block below is what goes into the template's `## Task` section.
 
 A stage tagged **`[branch]`** is worked on parallel git branches with merge gates, following [branching.md](branching.md). Its **Branch plan** below is a draft of the JSON plan that file requires.
 
@@ -14,24 +14,24 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 | 1. Scaffold + fetch CLI | Wed 25 Nov | ~7 | — | — | Light boilerplate with a single owner. Scaffolding touches every top-level path, so parallel branches would collide. *(Done.)* |
 | 2. Ingest core | Thu 26 – Sun 29 Nov | ~17–21 | **`[orchestration]`** | **`[branch]`** | The heaviest block: schema, poller, static refresh, processor, backfill. These split cleanly once the schema and stream contracts are fixed. The realized-arrival rule is uncertain enough to need a **spike** against the recorded archive. *(Done Mon 30 Nov, one day late.)* |
 | 3. Tests, CI, watchdog | Sun 29 – Mon 30 Nov | ~8–9 | **`[orchestration]`** | **`[branch]`** | Many independent test suites and alert rules, packed into about a day and a half. Proving that CI actually blocks a bad merge needs an **isolated test** branch that is designed to fail. *(Done Mon 30 Nov, except live webhook paging, which needs a webhook URL.)* |
-| 4. API, map, observability, cutover | Core: Tue 1 – Thu 3 Dec; cutover: Mon 14 – Sun 20 Dec | ~15–18 core; cutover within the 14–20 Dec block (~2–3) | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. The 20 Dec static cutover is risky, so it gets a **spike** before any fix lands. |
-| 5a. Deploy | Fri 4 Dec | ~5–6, shared with 5d | — | — | Sequential ops on a real host that need human credentials, DNS, and TLS. Done on one `feat/deploy` branch. |
-| 5b. Baseline model + model card | v0 Sat 5 Dec; final Wed 23 – Thu 24 Dec | ~2 (v0) + ~4–6 (final) | — | — | One sequential chain: labels, split, baseline, eval, card. |
+| 4. API, map, observability, cutover | Core: Sat 5 Dec (was Tue 1 – Thu 3 Dec); cutover: Mon 14 – Sun 20 Dec | ~6 core (was ~15–18; Grafana cut to a minimal panel or deferred); cutover within the 14–20 Dec block (~2–3) | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. The 20 Dec static cutover is risky, so it gets a **spike** before any fix lands. |
+| 5a. Deploy | Sun 6 Dec (was Fri 4 Dec) | ~6, shared with 5d | — | — | Sequential ops on a real host that need human credentials, DNS, and TLS. Done on one `feat/deploy` branch. |
+| 5b. Baseline model + model card | v0 Mon 7 Dec (was Sat 5 Dec); final Wed 23 – Thu 24 Dec | ~2 (v0) + ~4–6 (final) | — | — | One sequential chain: labels, split, baseline, eval, card. |
 | 5c. GBT model (stretch) | only if 5b justifies it (likely skip) | — | **`[orchestration]`** | **`[branch]`** | Feature pipelines and the walk-forward eval run in parallel. Whether a GBT beats the baselines is a hypothesis, so model work lives on **spikes** and is discarded if it doesn't win. |
-| 5d. UW page polish + launch | Page Fri 4 Dec; launch Sat 5 Dec | shared with 5a, plus ~1–2 launch | — | — | Light frontend work, and launch posts need a human. |
+| 5d. UW page polish + launch | Page Sun 6 Dec; launch Mon 7 Dec (was Fri 4 / Sat 5 Dec) | shared with 5a, plus ~1–2 launch | — | — | Light frontend work, and launch posts need a human. |
 
 **Blocks between stages** (from plan §9):
 
 | Block | Dates | Hours | Work |
 | --- | --- | ---: | --- |
-| Launch | Sat 5 Dec | ~3–4 | Public launch (Stage 5d) and baseline v0 (Stage 5b), with a model card marked *preliminary*. |
-| After launch | Sun 6 – Tue 8 Dec | ~2–3 | Launch bug fixes, Grafana watching, recorder health. No new features. |
+| Launch | Mon 7 Dec (was Sat 5 Dec) | ~3–4 | Public launch (Stage 5d) and baseline v0 (Stage 5b), with a model card marked *preliminary*. |
+| After launch | Tue 8 Dec (was Sun 6 – Tue 8 Dec) | ~1 | Launch bug fixes, recorder health. No new features. |
 | Exams, early | Wed 9 – Sun 13 Dec | ~2 | Recorder health and CI fixes; confirm the 7-day expiry warning is live by about 13 Dec. |
 | Exams + cutover | Mon 14 – Sun 20 Dec | ~2–3 | Stage 4 static cutover. 20 Dec is both the bus-schedule end date and an emergency exam day, so do the check on or before 19 Dec. |
 | Wrap-up | Mon 21 – Thu 24 Dec | ~4–6 | 21 Dec light; 22 Dec birthday, recorder check only. 23–24 Dec: final baseline on the full archive (Stage 5b), final model card, README metrics measured from real data, demo, finalized resume bullets. |
-| **Total** | **25 Nov – 24 Dec** | **~65–79** | Of this, ~45–54 h are build days (Thu 26 Nov – Fri 4 Dec at 5–6 h/day). |
+| **Total** | **25 Nov – 24 Dec** | **~56–65** | Was ~65–79. Build days are Thu 26 Nov – Tue 1 Dec and Sat 5 – Sun 6 Dec; Wed 2 – Fri 4 Dec had no GRT work. |
 
-**Never cut:** the recorder (Stage 0) or the static refresh before 20 Dec (Stage 2/4). **Protect the 5 Dec launch next**, because term-time users are worth more than polish. If time slips, cut polish first, then the GBT.
+**Never cut:** the recorder (Stage 0) or the static refresh before 20 Dec (Stage 2/4). **Protect the 7 Dec launch next**, because term-time users are worth more than polish. If time slips, cut polish first, then the GBT.
 
 ---
 
@@ -395,7 +395,7 @@ Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the
 }
 ```
 
-## Stage 4: API, map, observability, cutover `[orchestration]` `[branch]` (core Tue 1 – Thu 3 Dec, ~15–18 h; cutover Mon 14 – Sun 20 Dec)
+## Stage 4: API, map, observability, cutover `[orchestration]` `[branch]` (core Sat 5 Dec, ~6 h, was Tue 1 – Thu 3 Dec; cutover Mon 14 – Sun 20 Dec)
 
 **Task:**
 > Goal: a shareable live map, real Grafana numbers, and a confirmed static cutover.
@@ -406,8 +406,8 @@ Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the
 > 2. `web/` React + MapLibre live map and stop page, with the unofficial-project disclaimer and attribution.
 > 3. `ops/` Prometheus metrics (ingest_lag, write_lag, entities/bytes ingested, errors, gauges, stream pending, archive age) and Grafana dashboards.
 > 4. Static cutover check: confirm the post-20 Dec bus zip loads, re-verify the UW preset stop names, or fire a loud alert if GRT hasn't published it.
-> Acceptance (core, by Thu 3 Dec): the map, API, and live delays work end to end locally, a Grafana skeleton is up, and a tunnel URL has been shared with one or two classmates.
-> Acceptance (by Sun 20 Dec): a public URL (live since 5 Dec), a Grafana screenshot showing measured p50/p99, and a successful refresh or a raised alert.
+> Acceptance (core, by Sat 5 Dec; was Thu 3 Dec): the map, API, and live delays work end to end locally. Grafana is cut to a minimal freshness/expiry panel on Sun 6 Dec, or deferred; the tunnel preview with classmates is optional.
+> Acceptance (by Sun 20 Dec): a public URL (live since 7 Dec), a Grafana screenshot showing measured p50/p99, and a successful refresh or a raised alert.
 
 
 **Branch plan (draft):** re-check against the repo before executing. `merge_evaluations` gets filled in at merge time.
@@ -500,13 +500,13 @@ Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the
 }
 ```
 
-## Stage 5a: Deploy (Fri 4 Dec)
+## Stage 5a: Deploy (Sun 6 Dec; was Fri 4 Dec)
 
-Pick a VPS or Fly/Railway region near Ontario. Set up TLS, secrets in the host environment, daily backups of the archive and DB, and Timescale compression for data older than 14 days. This must be live before the Sat 5 Dec launch.
+Pick a VPS or Fly/Railway region near Ontario. Set up TLS, secrets in the host environment, daily backups of the archive and DB, and Timescale compression for data older than 14 days. Deploy the recorder, ingest, processor, API and expiry alert, and set `GRT_ALERT_WEBHOOK`. This must be live before the Mon 7 Dec launch.
 
-## Stage 5b: Baseline model + model card (v0 Sat 5 Dec; final Wed 23 – Thu 24 Dec)
+## Stage 5b: Baseline model + model card (v0 Mon 7 Dec, was Sat 5 Dec; final Wed 23 – Thu 24 Dec)
 
-Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weekend) on a time-held-out split, never a random one. Compare it against GRT's own prediction. Report MAE, median AE, and late/early tables at 3 and 5 minutes, sliced by ION 301 and the UW routes. Write a model card covering the dates, sample size, and holiday skew. **v0 (Sat 5 Dec)** uses the roughly 10 days recorded so far and is marked *preliminary*; keep it off the resume. **Final (23–24 Dec)** retrains on the full archive with a time-held-out split and is the version whose numbers you quote.
+Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weekend) on a time-held-out split, never a random one. Compare it against GRT's own prediction. Report MAE, median AE, and late/early tables at 3 and 5 minutes, sliced by ION 301 and the UW routes. Write a model card covering the dates, sample size, and holiday skew. **v0 (Mon 7 Dec)** uses the roughly 12 days recorded so far and is marked *preliminary*; keep it off the resume. **Final (23–24 Dec)** retrains on the full archive with a time-held-out split and is the version whose numbers you quote.
 
 ## Stage 5c: GBT model (stretch, likely skip) `[orchestration]` `[branch]`
 
@@ -587,6 +587,6 @@ Run this stage only if 5b has enough clean labels for a walk-forward evaluation.
 }
 ```
 
-## Stage 5d: UW page polish + launch (page Fri 4 Dec; launch Sat 5 Dec)
+## Stage 5d: UW page polish + launch (page Sun 6 Dec; launch Mon 7 Dec; was Fri 4 / Sat 5 Dec)
 
-Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README on Sat 5 Dec, three days before classes end. Freeze resume numbers from Grafana and the model card during the 23–24 Dec wrap-up. Re-post on 11 Jan 2027.
+Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README on Mon 7 Dec, the day before classes end. Freeze resume numbers from Grafana and the model card during the 23–24 Dec wrap-up. Re-post on 11 Jan 2027.
