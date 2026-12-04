@@ -37,7 +37,7 @@ All five run on one box under Docker Compose. Local and prod use the same compos
 
 - **Delay is computed, not read.** The feed sets no `delay` field, so delay is `arrival.time − scheduled` from `stop_times.txt`, joined on `trip_id` + `stop_sequence`/`stop_id`, with times in `America/Toronto`.
 - **Realized arrival** happens when the vehicle is `STOPPED_AT` the stop, or the stop drops off the remaining trip-update list after the predicted time has been stable. Document and test this rule against recorded feeds.
-- **Static versioning:** the bus window ends **20 Dec 2026**. Keep every static snapshot, and join each fact to the schedule that was in effect that day.
+- **Static versioning:** the bus window ends **3 Jan 2027** (it was 20 Dec 2026 until GRT's 30 Nov zip). Keep every static snapshot, and join each fact to the schedule that was in effect that day.
 - **Backfill by replay:** the processor must be able to replay the raw archive from 25 Nov 2026.
 
 ## Repository layout (planned)

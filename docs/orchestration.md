@@ -28,5 +28,5 @@ You are the Orchestrator for this task. Do not do heavy execution yourself when 
 
 - **Fix shared contracts first.** Before fanning out, the orchestrator writes or confirms the interfaces that subagents depend on: the DB schema, Redis stream names and message shapes, and API response models. Parallel agents must not invent their own versions.
 - **Isolate parallel writers.** Give each code-writing subagent its own directory (see the layout in [architecture.md](architecture.md)) or its own git worktree. That keeps two agents from editing the same file.
-- **Every subagent prompt includes:** the relevant sections of [plan.md](plan.md), the facts in [data-sources.md](data-sources.md) that apply (for example, that there is no `delay` field and that static data ends 20 Dec), the acceptance criteria, and the instruction not to invent production numbers.
+- **Every subagent prompt includes:** the relevant sections of [plan.md](plan.md), the facts in [data-sources.md](data-sources.md) that apply (for example, that there is no `delay` field and that the bus static data in use ends 3 Jan 2027), the acceptance criteria, and the instruction not to invent production numbers.
 - **Commit after verifying.** The orchestrator commits the merged result following [commits.md](commits.md), one commit per subagent deliverable where that makes sense.
