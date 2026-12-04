@@ -40,3 +40,5 @@ jobs:
         run: uv run pytest -m property -q
       - name: replay tests
         run: uv run pytest -m replay -q
+      - name: contract tests
+        run: uv run pytest -m contract -q
