@@ -54,3 +54,19 @@ def test_archive_groups_and_refresh(tmp_path, redis, pg):
     ]
     for table in ("routes", "stops", "trips", "stop_times", "service_days"):
         assert pg.execute(f"SELECT count(DISTINCT version_id) FROM {table}").fetchone() == (3,)
+
+
+@needs_db
+def test_refresh_skips_a_non_zip_body(tmp_path, pg, capsys):
+    """On 4 Dec the schedule URLs returned an HTTP 200 HTML maintenance page, archived as .zip."""
+    page = b"<!DOCTYPE html><title>Website is being Updated</title>"
+    for feed in ("bus_static", "ion_static"):
+        folder = tmp_path / "static" / feed / "2026-12-04"
+        folder.mkdir(parents=True)
+        shutil.copy(FIXTURES / "ion_static.zip", folder / "1796363709299.zip")
+        (folder / "1796363709300.zip").write_bytes(page)
+
+    assert refresh(tmp_path, pg) == 2
+    assert capsys.readouterr().err.count("not a zip file") == 2
+    for feed in ("bus_static", "ion_static"):
+        assert (tmp_path / "static" / feed / "2026-12-04/1796363709300.zip").read_bytes() == page
