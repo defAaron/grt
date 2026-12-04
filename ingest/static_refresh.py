@@ -4,10 +4,11 @@ import argparse
 import csv
 import hashlib
 import io
+import sys
 import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 import psycopg
 
@@ -98,7 +99,12 @@ def refresh(archive, conn):
         if not paths:
             raise FileNotFoundError(f"no archived schedule for {feed} under {archive}")
         for path in paths:
-            added += load_version(conn, path)
+            try:
+                added += load_version(conn, path)
+            except BadZipFile:
+                # The recorder keeps whatever the server returned (on 4 Dec an HTTP 200 maintenance
+                # page). Leave the file as recorded, skip it, and keep loading the real schedules.
+                print(f"skip {path}: not a zip file", file=sys.stderr, flush=True)
     return added
 
 
