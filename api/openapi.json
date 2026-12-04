@@ -1,0 +1,599 @@
+{
+  "components": {
+    "schemas": {
+      "FeedAge": {
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "feed": {
+            "enum": [
+              "bus_vp",
+              "ion_vp",
+              "bus_tu",
+              "ion_tu"
+            ],
+            "title": "Feed",
+            "type": "string"
+          },
+          "last_snapshot_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Snapshot At"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "feed",
+          "last_snapshot_at",
+          "age_seconds",
+          "stale"
+        ],
+        "title": "FeedAge",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "database": {
+            "title": "Database",
+            "type": "boolean"
+          },
+          "feeds": {
+            "items": {
+              "$ref": "#/components/schemas/FeedAge"
+            },
+            "title": "Feeds",
+            "type": "array"
+          },
+          "stale_after_seconds": {
+            "title": "Stale After Seconds",
+            "type": "integer"
+          },
+          "status": {
+            "description": "ok: database up and every feed fresh; degraded: a feed is stale or missing; down: database unreachable (HTTP 503)",
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "database",
+          "checked_at",
+          "stale_after_seconds",
+          "feeds"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "Realized": {
+        "properties": {
+          "delay_seconds": {
+            "title": "Delay Seconds",
+            "type": "integer"
+          },
+          "realized_at": {
+            "format": "date-time",
+            "title": "Realized At",
+            "type": "string"
+          },
+          "route_id": {
+            "title": "Route Id",
+            "type": "string"
+          },
+          "scheduled_at": {
+            "format": "date-time",
+            "title": "Scheduled At",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "stopped_at",
+              "stable_dropoff"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "stop_sequence": {
+            "title": "Stop Sequence",
+            "type": "integer"
+          },
+          "trip_id": {
+            "title": "Trip Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "route_id",
+          "trip_id",
+          "stop_sequence",
+          "scheduled_at",
+          "realized_at",
+          "delay_seconds",
+          "source"
+        ],
+        "title": "Realized",
+        "type": "object"
+      },
+      "Stop": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Header of the latest trip-update snapshot for this mode",
+            "title": "As Of"
+          },
+          "disclaimer": {
+            "default": "Unofficial student project. Not affiliated with or endorsed by Grand River Transit or the Region of Waterloo. Delays are estimates computed from GRT's public GTFS feeds.",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "mode": {
+            "enum": [
+              "bus",
+              "ion"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "recent": {
+            "description": "Realized arrivals in the recent_minutes before as_of, newest first",
+            "items": {
+              "$ref": "#/components/schemas/Realized"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "stop_id": {
+            "title": "Stop Id",
+            "type": "string"
+          },
+          "stop_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Name"
+          },
+          "upcoming": {
+            "description": "Predicted arrivals at or after as_of, soonest first",
+            "items": {
+              "$ref": "#/components/schemas/Upcoming"
+            },
+            "title": "Upcoming",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stop_id",
+          "stop_name",
+          "latitude",
+          "longitude",
+          "mode",
+          "as_of",
+          "upcoming",
+          "recent"
+        ],
+        "title": "Stop",
+        "type": "object"
+      },
+      "Upcoming": {
+        "properties": {
+          "delay_seconds": {
+            "title": "Delay Seconds",
+            "type": "integer"
+          },
+          "predicted_at": {
+            "format": "date-time",
+            "title": "Predicted At",
+            "type": "string"
+          },
+          "route_id": {
+            "title": "Route Id",
+            "type": "string"
+          },
+          "scheduled_at": {
+            "format": "date-time",
+            "title": "Scheduled At",
+            "type": "string"
+          },
+          "stop_sequence": {
+            "title": "Stop Sequence",
+            "type": "integer"
+          },
+          "trip_id": {
+            "title": "Trip Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "route_id",
+          "trip_id",
+          "stop_sequence",
+          "scheduled_at",
+          "predicted_at",
+          "delay_seconds"
+        ],
+        "title": "Upcoming",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "Vehicle": {
+        "properties": {
+          "current_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "GTFS-rt VehicleStopStatus name, e.g. STOPPED_AT",
+            "title": "Current Status"
+          },
+          "delay_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Predicted delay at the trip's next predicted stop, from the latest trip update; null when the trip has no joined prediction",
+            "title": "Delay Seconds"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "bus",
+              "ion"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "observed_at": {
+            "description": "Feed header time of the snapshot this position came from",
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "route_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Id"
+          },
+          "stop_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Id"
+          },
+          "trip_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Id"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          }
+        },
+        "required": [
+          "mode",
+          "vehicle_id",
+          "trip_id",
+          "route_id",
+          "latitude",
+          "longitude",
+          "current_status",
+          "stop_id",
+          "observed_at",
+          "delay_seconds"
+        ],
+        "title": "Vehicle",
+        "type": "object"
+      },
+      "Vehicles": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest snapshot header across bus and ION; null if empty",
+            "title": "As Of"
+          },
+          "disclaimer": {
+            "default": "Unofficial student project. Not affiliated with or endorsed by Grand River Transit or the Region of Waterloo. Delays are estimates computed from GRT's public GTFS feeds.",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "vehicles": {
+            "items": {
+              "$ref": "#/components/schemas/Vehicle"
+            },
+            "title": "Vehicles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "vehicles"
+        ],
+        "title": "Vehicles",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Live GRT bus and ION positions and delays computed against the static schedule.",
+    "title": "GRT delay API (unofficial)",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/stop/{stop_id}": {
+      "get": {
+        "operationId": "stop_stop__stop_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stop_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Stop Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recent_minutes",
+            "required": false,
+            "schema": {
+              "default": 120,
+              "maximum": 1440,
+              "minimum": 1,
+              "title": "Recent Minutes",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stop"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown stop_id"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop"
+      }
+    },
+    "/vehicles": {
+      "get": {
+        "operationId": "vehicles_vehicles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vehicles"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Vehicles"
+      }
+    }
+  }
+}
