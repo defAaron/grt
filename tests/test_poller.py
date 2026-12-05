@@ -51,3 +51,14 @@ def test_streams_are_trimmed_and_older_files_left_for_backfill(tmp_path, redis):
     assert len(published) == 25
     assert not any(k.endswith(("/1795750000000.pb.gz", "/1795838100000.pb.gz")) for k in published)
     assert publish_once(tmp_path, redis, since_ms=since, maxlen=10) == 0
+
+
+@needs_redis
+def test_processor_waits_out_an_idle_stream(redis):
+    """An empty stream must block for BLOCK_MS and return, not time out the socket."""
+    from processor.__main__ import BLOCK_MS, redis_client
+
+    url = "redis://{host}:{port}/0".format(**redis.connection_pool.connection_kwargs)
+    with redis_client(url) as client:
+        client.xgroup_create("grt.tu", "processor", id="0-0", mkstream=True)
+        assert client.xreadgroup("processor", "t", {"grt.tu": ">"}, count=1, block=BLOCK_MS) == []
