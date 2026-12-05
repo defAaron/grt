@@ -10,4 +10,6 @@
 !recorder/*.py
 !quality/
 !quality/*.py
+!processor/
+!processor/*.py
 **/__pycache__/
