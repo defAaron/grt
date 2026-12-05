@@ -32,3 +32,22 @@ def test_empty_and_corrupt_snapshots_are_skipped_once(tmp_path, redis):
     assert redis.scard("grt.tu:skipped:v1") == 3
 
     assert {p.name: p.read_bytes() for p in day.iterdir()} == before  # archive untouched
+
+
+@needs_redis
+def test_streams_are_trimmed_and_older_files_left_for_backfill(tmp_path, redis):
+    day = tmp_path / "rt" / "bus_tu" / "2026-11-28"
+    old = tmp_path / "rt" / "bus_tu" / "2026-11-27"
+    day.mkdir(parents=True)
+    old.mkdir(parents=True)
+    shutil.copy(FIXTURES / "bus_tu.pb.gz", old / "1795750000000.pb.gz")
+    for i in range(30):
+        shutil.copy(FIXTURES / "bus_tu.pb.gz", day / f"{1795838100000 + i * 30000}.pb.gz")
+    since = 1795838100000 + 5 * 30000
+
+    assert publish_once(tmp_path, redis, since_ms=since, maxlen=10) == 25
+    assert redis.xlen("grt.tu") < 25  # approximate MAXLEN trims whole macro nodes
+    published = redis.smembers("grt.tu:published:v1")
+    assert len(published) == 25
+    assert not any(k.endswith(("/1795750000000.pb.gz", "/1795838100000.pb.gz")) for k in published)
+    assert publish_once(tmp_path, redis, since_ms=since, maxlen=10) == 0
