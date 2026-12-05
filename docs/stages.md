@@ -157,7 +157,7 @@ Total: 414,161 realized arrivals (369,452 stable drop-off, 44,709 STOPPED_AT); `
 Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the Mac's sleep gaps into ~10-minute gaps rather than closing them. Missing minutes barely change. 27 and 30 Nov still lack about 13 h of 15–30 s data, and 1 Dec about 9 h so far, but those hours now have a snapshot roughly every 10 minutes. Gaps with no file from either recorder remain: the longest is 24–61 min per day. Grokbot's poll interval needs checking if it is meant to be the 24/7 primary.
 
 - **New bus schedule.** Both recorders fetched a new bus GTFS on 30 Nov (grokbot 21:22 UTC, Mac 22:13 UTC; same SHA-256). It runs 2026-11-30 to **2027-01-03**. ION is unchanged (ends 2028-07-03). Loaded into `grt` and `grt_backfill`, the expiry rule now computes 2027-01-03 for bus, so the 13 Dec page will not fire. The 20 Dec hard date in `CLAUDE.md` and `docs/plan.md` is left as-is pending Aaron's decision. *Fri 4 Dec: Aaron agreed; both now use 3 Jan 2027.* Realtime from 30 Nov 21:22 UTC joins the new version.
-- **Known issue: wrong `start_date` on the switch night.** Between 04:00 and 07:00 UTC on 1 Dec (late evening of 30 Nov in Toronto), the bus feed sent `start_date = 20261201` for 22 trips that were running on the 30 Nov service day. Those trips also run on 1 Dec in the new schedule, so the join succeeds and 620 trip-stops get a delay of about −86,400 s. Some of the 565 realized arrivals on service date 1 Dec before 08:00 UTC come from these trips. No other hour shows this. Not fixed yet; the processor trusts the feed's `start_date`.
+- **Known issue: wrong `start_date` on the switch night.** Between 04:00 and 07:00 UTC on 1 Dec (late evening of 30 Nov in Toronto), the bus feed sent `start_date = 20261201` for 22 trips that were running on the 30 Nov service day. Those trips also run on 1 Dec in the new schedule, so the join succeeds and 620 trip-stops get a delay of about −86,400 s. Some of the 565 realized arrivals on service date 1 Dec before 08:00 UTC come from these trips. No other hour shows this. Not fixed yet; the processor trusts the feed's `start_date`. *Corrected Sat 5 Dec: it also happened on the nights of 26 and 27 Nov (248,956 stop facts and 1,608 realized arrivals more than 12 h off in `grt_backfill`, across bus and ION). Fixed in PR #21: observations more than 12 h from schedule stay unresolved. The existing rows were deleted from `grt_backfill`, and a re-check found none left.*
 
 **Task:**
 > Goal: turn the raw archive into delay facts in TimescaleDB, and backfill from 25 Nov 2026.
@@ -396,6 +396,27 @@ Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the
 ```
 
 ## Stage 4: API, map, observability, cutover `[orchestration]` `[branch]` (core Sat 5 Dec, ~6 h, was Tue 1 – Thu 3 Dec; cutover check when GRT publishes the next bus zip, before 3 Jan)
+
+**Sat 5 Dec: Stage 4 core closed.** Built on `feat/s4-api` and `feat/s4-web` (not the `stage/4-…` integration branch, at Aaron's request). Both were merged after CI passed.
+
+- **API (PR #17).** FastAPI `/vehicles`, `/stop/{id}` and `/health`. Models are pinned in `api/schemas.py` and `api/openapi.json`, and contract tests run against the 28 Nov replay fixture as a CI step. Migration `0003_api.sql` indexes `stop_times` by stop and `realized_arrivals` by time. Against `grt_backfill`, UW Station stops 1223, 6004 and 6120 return realized delays and upcoming predictions in 20–250 ms.
+- **Map (PR #22).** React + MapLibre in `web/` on OpenFreeMap tiles. It shows live vehicles coloured by the delay at the next stop, a stop panel with UW presets checked against the current schedules, a `/health` freshness banner, and the disclaimer and attributions. CI type-checks and builds it. Checked end to end in headless Chromium against the live pipeline: 116 vehicles, and UW Station ION southbound with 3 upcoming and 1 recent arrival, with no console errors.
+- **Live pipeline.** The Compose `poller` and `processor` run against `grt_backfill` (`GRT_DB`). The poller starts at `GRT_POLLER_SINCE_MS` = 1796507075347 (5 Dec 21:44 UTC), and earlier files went through the backfill. Fixes found on the way:
+  - Unbounded Redis streams: a bus trip update is about 1.1 MB of JSON. Streams are now trimmed to about 500 entries (PR #20).
+  - A processor crash loop on idle streams, caused by redis-py 8's 5 s socket timeout (PR #23).
+  - The schedule refresh crash-looped on a 4 Dec maintenance page archived as a zip (PR #18).
+  - The wrong-`start_date` guard (PR #21).
+- **Gap backfill, 1–5 Dec** (`data/backfill/manifest-2026-12-05.*`, local). This used the Mac archive plus the grokbot copy, which ends 1 Dec. Same definitions as the 1 Dec table. 1 Dec is the whole day this time, and 5 Dec also includes rows the live processor wrote after 21:44.
+
+| UTC day | Files | Snapshots | Empty | Unreadable | TU rows | VP rows | Stop facts | Realized arrivals | bus_tu gaps (min missing, longest) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 Dec | 7,343 | 7,285 | 56 | 2 | 532,307 | 231,584 | 12,351,877 | 82,021 | 567.5, 59.6 |
+| 2 Dec | 5,292 | 5,259 | 33 | 0 | 304,729 | 135,220 | 7,020,996 | 56,787 | 782.6, 67.7 |
+| 3 Dec | 2,908 | 2,894 | 12 | 2 | 247,753 | 105,688 | 5,786,893 | 48,330 | 1,077.5, 555.2 |
+| 4 Dec | 1,869 | 1,860 | 5 | 4 | 188,226 | 82,555 | 4,127,290 | 40,193 | 1,219.2, 592.2 |
+| 5 Dec (to 21:44) | 1,944 | 1,925 | 19 | 0 | 172,710 | 72,165 | 4,249,172 | 36,971 | 1,081.6, 63.5 |
+
+The Mac archive missed most of 3–5 Dec while the Mac slept, with gaps of up to 9.9 h. Grokbot's copy for those days hasn't been synced. `grt_backfill` now holds 633,743 realized arrivals and is 35 GB. Next: deploy to an always-on host (Stage 5a), so the recorder and pipeline stop depending on the Mac being awake.
 
 **Task:**
 > Goal: a shareable live map, real Grafana numbers, and a confirmed static cutover.
