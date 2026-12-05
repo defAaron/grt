@@ -11,7 +11,7 @@ from google.transit.gtfs_realtime_pb2 import FeedMessage
 
 from ingest.static_refresh import refresh
 from processor.__main__ import replay
-from processor.process import _tu_rows, service_date
+from processor.process import _tu_rows, process_snapshot, service_date
 from processor.rule_eval import expected_realized
 from tests.conftest import needs_db
 
@@ -112,3 +112,27 @@ def test_replay_recorded_window_is_idempotent(pg):
     assert len(got) >= 5
     assert got == want
     assert pg.execute("SELECT count(*) FROM arrival_delays WHERE delay_seconds IS NULL").fetchone() == (0,)
+
+
+@needs_db
+def test_wrong_start_date_leaves_stops_unresolved(pg, tmp_path):
+    """30 Nov: the feed labelled trips running that evening with the next day's start_date."""
+    from tests.conftest import calendar_only_zip
+    from tests.rt import trip_update, vehicle
+
+    archive = tmp_path / "archive"
+    calendar_only_zip(archive / "static/bus_static/2026-11-25/1795636605590.zip", date(2026, 12, 20), days=40)
+    calendar_only_zip(archive / "static/ion_static/2026-11-25/1795636605590.zip", date(2028, 7, 3))
+    refresh(archive, pg)
+    tz = ZoneInfo("America/Toronto")
+    # Trip T1 is scheduled 23:50/23:51 local; it runs on 30 Nov, observed then.
+    at = [int(datetime(2026, 11, 30, 23, 50 + i, tzinfo=tz).timestamp()) for i in range(2)]
+    header = at[0] - 60
+    for start in ("20261201", "20261130"):  # wrong label first, then the right one
+        process_snapshot(pg, "bus_tu", trip_update(header, "T1", start, [(1, "1", at[0]), (2, "2", at[1])]))
+        process_snapshot(pg, "bus_vp", vehicle(at[0], "T1", start, 2))  # STOPPED_AT the stop at seq 1
+        header += 1
+    facts = pg.execute("SELECT service_date, delay_seconds FROM stop_arrival_facts ORDER BY 1, 2").fetchall()
+    assert facts == [(date(2026, 11, 30), 0), (date(2026, 11, 30), 0)]
+    realized = pg.execute("SELECT service_date, source FROM realized_arrivals").fetchall()
+    assert realized == [(date(2026, 11, 30), "stopped_at")]
