@@ -68,6 +68,12 @@ WHERE (r.trip_id, r.route_id, r.vehicle_id, r.start_date, r.stop_updates)
                         excluded.stop_updates)
 """
 
+# A trip-update or position more than this far from the scheduled time belongs to another service
+# day. On 30 Nov the bus feed sent start_date = the next day for 22 trips still running that
+# evening; the trips also ran that next day, so the join succeeded with delays of about -86,400 s.
+# Such stops are left unresolved, as for any observation that does not match the schedule.
+MAX_OFFSET_SECONDS = 12 * 3600
+
 UPSERT_FACTS = f"""
 INSERT INTO stop_arrival_facts AS r (feed_type, header_timestamp, entity_id, version_id, trip_id,
                                      stop_sequence, service_date, scheduled_at, predicted_at, delay_seconds)
@@ -80,6 +86,8 @@ CROSS JOIN LATERAL (
     SELECT gtfs_time(s.service_date, coalesce(st.arrival_seconds, st.departure_seconds)) AS at
 ) sched
 WHERE sched.at IS NOT NULL
+  AND abs(coalesce(s.predicted, extract(epoch FROM %(header)s)) - extract(epoch FROM sched.at))
+      < {MAX_OFFSET_SECONDS}
 ON CONFLICT (feed_type, header_timestamp, entity_id, stop_sequence) DO UPDATE SET
     version_id = excluded.version_id, trip_id = excluded.trip_id, service_date = excluded.service_date,
     scheduled_at = excluded.scheduled_at, predicted_at = excluded.predicted_at,
@@ -162,6 +170,9 @@ SELECT DISTINCT ON (v.version_id, s.trip_id, s.service_date, st.stop_sequence)
        %(header)s
 FROM stage_stopped s
 {VERSION_JOIN}
+WHERE abs(s.observed - extract(epoch FROM gtfs_time(s.service_date,
+                                                    coalesce(st.arrival_seconds, st.departure_seconds))))
+      < {MAX_OFFSET_SECONDS}
 ORDER BY v.version_id, s.trip_id, s.service_date, st.stop_sequence, s.observed
 ON CONFLICT (version_id, trip_id, service_date, stop_sequence) DO UPDATE SET
     realized_at = excluded.realized_at, source = excluded.source, observed_at = excluded.observed_at
