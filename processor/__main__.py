@@ -60,13 +60,25 @@ def replay_paths(conn, snapshots, counts: Counter | None = None) -> Counter:
     return counts
 
 
-def consume(conn, redis_url: str, group: str, consumer: str) -> None:
+BLOCK_MS = 5000
+# redis-py 8 defaults to a 5 s socket timeout, as long as the blocking read, so every idle stream
+# raised TimeoutError and restarted the container. Keep the socket timeout well above BLOCK_MS.
+SOCKET_TIMEOUT_S = BLOCK_MS / 1000 + 25
+
+
+def redis_client(redis_url: str):
     from redis import Redis
 
-    with Redis.from_url(redis_url, decode_responses=True) as client:
+    return Redis.from_url(redis_url, decode_responses=True, socket_timeout=SOCKET_TIMEOUT_S)
+
+
+def consume(conn, redis_url: str, group: str, consumer: str) -> None:
+    with redis_client(redis_url) as client:
         start = "0"  # first re-read this consumer's unacknowledged entries, then new ones
         while True:
-            batches = client.xreadgroup(group, consumer, dict.fromkeys(STREAMS, start), count=50, block=5000)
+            batches = client.xreadgroup(
+                group, consumer, dict.fromkeys(STREAMS, start), count=50, block=BLOCK_MS
+            )
             if start == "0" and not any(batch for _, batch in batches or []):
                 start = ">"
                 continue
