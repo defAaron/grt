@@ -22,11 +22,12 @@ ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
     "property": {"test_delay_properties.py", "test_realized_rule.py"},
     "replay": {"test_processor.py", "test_replay_quality.py"},
+    "contract": {"test_api_contract.py"},
 }
 
 
 def pytest_configure(config):
-    for group in ("unit", "property", "replay"):
+    for group in ("unit", "property", "replay", "contract"):
         config.addinivalue_line("markers", f"{group}: CI step '{group} tests'")
 
 
