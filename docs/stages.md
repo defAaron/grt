@@ -17,7 +17,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 | 4. API, map, observability, cutover | Core: Sat 5 Dec (was Tue 1 – Thu 3 Dec); cutover check: when GRT publishes the next bus zip, before 3 Jan | ~6 core (was ~15–18; Grafana cut to a minimal panel or deferred); cutover check ~2–3 | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. A static cutover is risky (the 30 Nov one brought a feed `start_date` bug), so the next one gets a **spike** before any fix lands. |
 | 5a. Deploy | Sun 6 Dec (was Fri 4 Dec) | ~6, shared with 5d | — | — | Sequential ops: Aaron's Mac is the public host (awake-only) behind a Cloudflare Tunnel; the Linux box stack is the backup recorder (no VPS; everything free). Done on one `feat/deploy` branch. |
 | 5b. Baseline model + model card | v0 Mon 7 Dec (was Sat 5 Dec); scoring in the harness Fri 18 – Mon 21 Dec; final Wed 23 Dec, card Thu 24 Dec | ~2 (v0), then shared with 5c | — | — | One sequential chain: labels, split, baseline, eval, card. |
-| 5c. Gradient-boosted tree | Harness and features Fri 18 – Mon 21 Dec; train and benchmark Wed 23 Dec; model card Thu 24 Dec | Not yet estimated for 18–21 Dec; then shared with 5b wrap-up | **`[orchestration]`** | **`[branch]`** | Train a small tree and benchmark it against GRT and the historical baseline on the same held-out arrivals. |
+| 5c. Gradient-boosted tree | Harness and features Fri 18 – Mon 21 Dec; train and benchmark Wed 23 Dec; model card Thu 24 Dec (preliminary); January in-term re-evaluation from Mon 11 Jan 2027 | Not yet estimated for 18–21 Dec; then shared with 5b wrap-up | **`[orchestration]`** | **`[branch]`** | Train a small tree and benchmark it against GRT and the historical baseline on the same held-out arrivals. |
 | 5d. UW page polish + launch | Page Sun 6 Dec; launch Mon 7 Dec (was Fri 4 / Sat 5 Dec) | shared with 5a, plus ~1–2 launch | — | — | Light frontend work, and launch posts need a human. |
 
 **Blocks between stages** (from plan §9):
@@ -29,7 +29,8 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 | Exams, early | Wed 9 – Sun 13 Dec | ~2 | Recorder health and CI fixes; check new bus zips load. The 7-day expiry warning now fires about 27 Dec. |
 | Exams | Mon 14 – Thu 17 Dec | ~2–3 | Recorder health; polish. The bus schedule now ends 3 Jan 2027, not 20 Dec. If GRT publishes the next zip, run the Stage 4 cutover check. Last final: MATH135, Thu 17 Dec. |
 | Model build | Fri 18 – Mon 21 Dec | not yet estimated | Stage 5c: walk-forward evaluation harness (`feat/s5c-1`), matched lead-time scoring for the baseline, GRT, and the tree, and the schedule and live-feed features. |
-| Wrap-up | Tue 22 – Thu 24 Dec | ~4–6 | 22 Dec birthday, recorder check only. 23 Dec: train the tree and run the ION 301 / University of Waterloo Station comparison (Stages 5b–5c). 24 Dec: model card and frozen numbers, demo, README metrics, supported resume bullets. Before 24 Dec, confirm the expiry alert will page over the break (bus window ends 3 Jan). |
+| Wrap-up | Tue 22 – Thu 24 Dec | ~4–6 | 22 Dec birthday, recorder check only. 23 Dec: train the tree and run the ION 301 / University of Waterloo Station comparison (Stages 5b–5c). 24 Dec: model card and frozen numbers, demo, README metrics, supported resume bullets. Before 24 Dec, confirm the expiry alert will page over the break (bus window ends 3 Jan). The model result is labelled *preliminary*. |
+| January re-evaluation | From Mon 11 Jan 2027 | not yet estimated | Planned, after the project end. Re-run the frozen Stage 5c harness on in-term January weekdays and replace the preliminary December figures in the model card. |
 | **Total** | **25 Nov – 24 Dec** | **~56–65** | Was ~65–79. Build days are Thu 26 Nov – Tue 1 Dec and Sat 5 – Sun 6 Dec; Wed 2 – Fri 4 Dec had no GRT work. Excludes the 18–21 Dec model build, which has no hour estimate yet. |
 
 **Never cut:** the recorder (Stage 0) or the static refresh (Stage 2/4; the bus window ends 3 Jan 2027). **Protect the 7 Dec launch next**, because term-time users are worth more than polish. If time slips, cut polish and optional model features before cutting time from the head-to-head evaluation. **No model work starts before Fri 18 Dec:** the deploy (Stage 5a) and the expiry alert take priority over it.
@@ -528,7 +529,7 @@ Hosts: Aaron's MacBook is the public host, and Aaron's Linux box runs the same s
 
 ## Stage 5b: Baseline model + model card (v0 Mon 7 Dec, was Sat 5 Dec; final Wed 23 Dec, card Thu 24 Dec)
 
-Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weekend) on a time-held-out split, never a random one. Compare it against GRT's own prediction. Report MAE, median AE, and late/early tables at 3 and 5 minutes, sliced by ION 301 and the UW routes. Write a model card covering the dates, sample size, and holiday skew. **v0 (Mon 7 Dec)** uses the roughly 12 days recorded so far and is marked *preliminary*; keep it off the resume. The Stage 5c harness (Fri 18 – Mon 21 Dec) scores it at the same lead time as GRT and the tree. **Final (Wed 23 Dec)** retrains on earlier archive days and is scored on the same held-out arrivals as the tree and GRT; the model card is written on Thu 24 Dec.
+Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weekend) on a time-held-out split, never a random one. Compare it against GRT's own prediction. Report MAE, median AE, and late/early tables at 3 and 5 minutes, sliced by ION 301 and the UW routes. Write a model card covering the dates, sample size, coverage, and holiday skew. **v0 (Mon 7 Dec)** uses the roughly 12 days recorded so far and is marked *preliminary*; keep it off the resume. The Stage 5c harness (Fri 18 – Mon 21 Dec) scores it at the same lead time as GRT and the tree. **Final (Wed 23 Dec)** retrains on earlier archive days and is scored on the same held-out arrivals as the tree and GRT; the model card is written on Thu 24 Dec and marked *preliminary*. The January in-term re-evaluation (Stage 5c) re-scores it.
 
 ## Stage 5c: Gradient-boosted tree (harness Fri 18 – Mon 21 Dec; benchmark Wed 23 Dec; card Thu 24 Dec) `[orchestration]` `[branch]`
 
@@ -536,7 +537,11 @@ Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weeke
 
 No work on this stage starts before Fri 18 Dec, the day after the last final (MATH135, Thu 17 Dec). The deploy and the expiry alert come first. **Fri 18 – Mon 21 Dec:** build the walk-forward evaluation harness, matched lead-time scoring, and the schedule and live-feed features. **Tue 22 Dec:** recorder check only. **Wed 23 Dec:** train the tree and run the comparison. **Thu 24 Dec:** write the model card and freeze its numbers.
 
-Train a small gradient-boosted tree and compare its MAE with GRT and the historical baseline on a fixed set of later arrivals. Prioritize ION 301 at University of Waterloo Station. Score all three at the same lead time against vehicle-observed arrivals and record coverage, sample size, dates, and errors in the model card. Keep the first run focused on features available from the schedule and live feed at prediction time. Explore weather and additional vehicle features after the first benchmark. Use a held-out window that includes in-term service where available. If December provides too few observed arrivals, document the preliminary result and extend the benchmark into January.
+Train a small gradient-boosted tree and compare its MAE with GRT and the historical baseline on a fixed set of later arrivals. Prioritize ION 301 at University of Waterloo Station. Score all three at the same lead time against vehicle-observed arrivals and record coverage, sample size, dates, and errors in the model card. Keep the first run focused on features available from the schedule and live feed at prediction time. Explore weather and additional vehicle features after the first benchmark. Use a held-out window that includes in-term service where available. Classes end 8 Dec, so few in-term days are available to test on. Holiday service (24 Dec onward) must never be the only test data.
+
+**Preliminary result (Thu 24 Dec):** the model card labels the December comparison *preliminary* and states its sample size, coverage, and train and test dates.
+
+**January in-term re-evaluation (planned, from Mon 11 Jan 2027):** this is a planned step, not a fallback. After lectures resume, re-run the same frozen harness, lead time, and three predictors on held-out in-term January weekdays, training only on earlier days. Report holiday days as a separate slice. This needs the bus zip after 3 Jan to have loaded. The January result replaces the preliminary figures in the model card and is the one the resume bullet uses.
 
 **Branch plan (draft):** re-check against the repo before executing. `merge_evaluations` gets filled in at merge time.
 
@@ -615,6 +620,25 @@ Train a small gradient-boosted tree and compare its MAE with GRT and the histori
         "Records the comparison and sample size in the model card",
         "Uses held-out results to decide whether to promote the model for serving"
       ]
+    },
+    {
+      "name": "feat/s5c-6-january-reeval",
+      "type": "parallel_task",
+      "base_branch": "stage/5c-gbt",
+      "purpose": "Planned, from Mon 11 Jan 2027: re-run the frozen harness on held-out in-term January weekdays and replace the preliminary December figures in the model card.",
+      "owned_paths_or_scope": [
+        "model/eval/reports/",
+        "model card"
+      ],
+      "depends_on": [
+        "feat/s5c-1-walkforward-eval",
+        "spike/s5c-4-gbt-train"
+      ],
+      "exit_criteria": [
+        "Same lead time and predictors as the 24 Dec run; trained only on days before the test window",
+        "Test set is in-term January weekdays, with holiday days reported as a separate slice",
+        "Model card reports sample size, coverage, and dates"
+      ]
     }
   ],
   "merge_evaluations": []
@@ -623,4 +647,4 @@ Train a small gradient-boosted tree and compare its MAE with GRT and the histori
 
 ## Stage 5d: UW page polish + launch (page Sun 6 Dec; launch Mon 7 Dec; was Fri 4 / Sat 5 Dec)
 
-Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README on Mon 7 Dec, the day before classes end. Freeze resume numbers from Grafana and the model card during the 24 Dec wrap-up. Re-post on 11 Jan 2027.
+Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README on Mon 7 Dec, the day before classes end. Freeze resume numbers from Grafana and the model card during the 24 Dec wrap-up; model figures stay preliminary until the January re-evaluation. Re-post on 11 Jan 2027.
