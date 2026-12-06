@@ -45,7 +45,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 
 **Done when:** the archive grows continuously and the README lists the URLs.
 
-**Status:** done on 25 Nov 2026, in the afternoon. The primary archive is on **grokbot**, the always-on box, at `/workspace/grt-archive` (with a restart loop; Aaron confirmed it runs 24/7). The Mac LaunchAgent `local.grt.recorder` is the backup. Don't stop either one. If grokbot's `heartbeat.json` is more than 2 minutes old, restart the recorder before doing any feature work.
+**Status:** done on 25 Nov 2026, in the afternoon. Once the Stage 5a host is live, its recorder is the primary archive. Until then, grokbot (`/workspace/grt-archive`, with a restart loop) and the Mac LaunchAgent `local.grt.recorder` are best-effort backups, and both can sleep. grokbot had gaps about 8:22 AM–12:49 PM, 1:57–4:13 PM, 6:02–7:51 PM, 7:59 PM–12:48 AM, 1:34–7:54 AM Toronto time over 5–6 December. Don't stop either one. If the newest `heartbeat.json` is more than 2 minutes old, restart the recorder before doing any feature work.
 
 ## Stage 1: Scaffold + fetch CLI (Wed 25 Nov, ~7 h)
 

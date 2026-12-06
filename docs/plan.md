@@ -66,7 +66,7 @@ Hour budget is build-first: **about 5–6 hours a day from Thursday 26 November 
 
 There is **no public full-resolution historical GRT GTFS-rt archive**. The delay model, replay tests, and held-out evaluation all depend on raw snapshots you collect yourself.
 
-**Stage 0 is done (25 November 2026, afternoon).** The recorder writes immutable `.pb.gz` files on a 15-second cycle and must stay up 24/7. The primary archive is on **grokbot**, Aaron's always-on box, at `/workspace/grt-archive` (restart loop included; Aaron confirmed it runs 24/7 on 25 November). Aaron's Mac LaunchAgent `local.grt.recorder` is the backup. Do not stop either. If grokbot's heartbeat in `heartbeat.json` is more than two minutes old, restart the recorder before any feature work.
+**Stage 0 is done (25 November 2026, afternoon).** The recorder writes immutable `.pb.gz` files on a 15-second cycle and must stay up 24/7. Once the Stage 5a host is live, its recorder is the **primary archive**. Until then, grokbot (`/workspace/grt-archive`, restart loop included) and Aaron's Mac LaunchAgent `local.grt.recorder` are **best-effort backups**. Both can sleep. grokbot is not always-on: its archive has gaps (about 8:22 AM–12:49 PM, 1:57–4:13 PM, 6:02–7:51 PM, 7:59 PM–12:48 AM and 1:34–7:54 AM Toronto time over 5–6 December). Do not stop either. If the newest `heartbeat.json` is more than two minutes old, restart the recorder before any feature work.
 
 When the join/realized-arrival logic lands (Sat 28–Sun 29 November, see §9), **replay this archive** to backfill labels from 25 November onward. Copy grokbot's `/workspace/grt-archive` to the Mac or the eventual host **before that backfill**, so the processor sees the full grokbot archive, not only the Mac backup. If the recorder had only started when the processor was finished, you would have thrown away the first week.
 
@@ -321,7 +321,7 @@ Fix bugs that launch users report, check recorder health. No new features.
 
 ### Exams, early — Wed 9 Dec to Sun 13 Dec (~2 hours, light)
 
-- Recorder health (grokbot heartbeat and archive growth) at least once a day. Never cut this.
+- Recorder health (the Stage 5a host's heartbeat and archive growth; grokbot and the Mac are backups) at least once a day. Never cut this.
 - Fix any red CI.
 - No model work in this block. Deploy fixes and the expiry alert come first.
 - Check that the static refresh is loading new zips. The current bus window ends 3 January 2027, so the 7-day expiry warning fires about 27 December.
