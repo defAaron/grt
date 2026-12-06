@@ -12,4 +12,12 @@
 !quality/*.py
 !processor/
 !processor/*.py
+!api/
+!api/*.py
+!ops/caddy/
+!ops/caddy/Caddyfile
+!web/
+web/node_modules/
+web/dist/
+web/.vite/
 **/__pycache__/

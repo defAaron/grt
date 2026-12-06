@@ -1,0 +1,23 @@
+# Production reverse proxy (docker-compose.prod.yml). GRT_DOMAIN comes from the host .env;
+# Caddy obtains and renews its certificate automatically once the DNS A record points here.
+{$GRT_DOMAIN} {
+	encode zstd gzip
+
+	# The web build calls the API at /api (web/src/api.ts); the API itself serves at /.
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
