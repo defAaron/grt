@@ -1,6 +1,6 @@
 # Build stages
 
-These stages are derived from [plan.md §9](plan.md#9-build-first-milestones-25-november--24-december-2026). At about 5–6 h/day, **everything you build is done by Sun 6 Dec 2026**, and the public launch is **Mon 7 Dec**, while classes are still on. *Rescheduled Fri 4 Dec: the build slipped two days because no GRT work was done after Tue 1 Dec, so Stage 4, the deploy and the UW page had not started. Was: build done Fri 4 Dec, launch Sat 5 Dec. Dec 8 onward is unchanged.* The project still ends **Thu 24 Dec**: after the build, the remaining time is monitoring, the next bus schedule (the current one ends 3 Jan 2027), retraining the baseline, and freezing measured numbers. Hours come from the plan's day-by-day tables and are estimates, not a quota. A stage tagged **`[orchestration]`** is worked using the rules in [orchestration.md](orchestration.md). Its **Task** block below is what goes into the template's `## Task` section.
+These stages are derived from [plan.md §9](plan.md#9-build-first-milestones-25-november--24-december-2026). At about 5–6 h/day, **the launch build targets Sun 6 Dec 2026**, and the public launch is **Mon 7 Dec**, while classes are still on. *Rescheduled Fri 4 Dec: the build slipped two days because no GRT work was done after Tue 1 Dec, so Stage 4, the deploy and the UW page had not started. Was: build done Fri 4 Dec, launch Sat 5 Dec.* The project still ends **Thu 24 Dec**: after the build, the remaining time is monitoring, the next bus schedule (the current one ends 3 Jan 2027), training and evaluating the gradient-boosted tree, and recording measured results. Hours come from the plan's day-by-day tables and are estimates, not a quota. A stage tagged **`[orchestration]`** is worked using the rules in [orchestration.md](orchestration.md). Its **Task** block below is what goes into the template's `## Task` section.
 
 A stage tagged **`[branch]`** is worked on parallel git branches with merge gates, following [branching.md](branching.md). Its **Branch plan** below is a draft of the JSON plan that file requires.
 
@@ -16,8 +16,8 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 | 3. Tests, CI, watchdog | Sun 29 – Mon 30 Nov | ~8–9 | **`[orchestration]`** | **`[branch]`** | Many independent test suites and alert rules, packed into about a day and a half. Proving that CI actually blocks a bad merge needs an **isolated test** branch that is designed to fail. *(Done Mon 30 Nov, except live webhook paging, which needs a webhook URL.)* |
 | 4. API, map, observability, cutover | Core: Sat 5 Dec (was Tue 1 – Thu 3 Dec); cutover check: when GRT publishes the next bus zip, before 3 Jan | ~6 core (was ~15–18; Grafana cut to a minimal panel or deferred); cutover check ~2–3 | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. A static cutover is risky (the 30 Nov one brought a feed `start_date` bug), so the next one gets a **spike** before any fix lands. |
 | 5a. Deploy | Sun 6 Dec (was Fri 4 Dec) | ~6, shared with 5d | — | — | Sequential ops: Aaron's Mac is the public host (awake-only) behind a Cloudflare Tunnel; the Linux box stack is the backup recorder (no VPS; everything free). Done on one `feat/deploy` branch. |
-| 5b. Baseline model + model card | v0 Mon 7 Dec (was Sat 5 Dec); final Wed 23 – Thu 24 Dec | ~2 (v0) + ~4–6 (final) | — | — | One sequential chain: labels, split, baseline, eval, card. |
-| 5c. GBT model (stretch) | only if 5b justifies it (likely skip) | — | **`[orchestration]`** | **`[branch]`** | Feature pipelines and the walk-forward eval run in parallel. Whether a GBT beats the baselines is a hypothesis, so model work lives on **spikes** and is discarded if it doesn't win. |
+| 5b. Baseline model + model card | v0 Mon 7 Dec (was Sat 5 Dec); final Wed 23 – Thu 24 Dec | ~2 (v0), then shared with 5c | — | — | One sequential chain: labels, split, baseline, eval, card. |
+| 5c. Gradient-boosted tree | First benchmark Wed 23 – Thu 24 Dec | Shared with 5b wrap-up | **`[orchestration]`** | **`[branch]`** | Train a small tree and benchmark it against GRT and the historical baseline on the same held-out arrivals. |
 | 5d. UW page polish + launch | Page Sun 6 Dec; launch Mon 7 Dec (was Fri 4 / Sat 5 Dec) | shared with 5a, plus ~1–2 launch | — | — | Light frontend work, and launch posts need a human. |
 
 **Blocks between stages** (from plan §9):
@@ -28,10 +28,10 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 | After launch | Tue 8 Dec (was Sun 6 – Tue 8 Dec) | ~1 | Launch bug fixes, recorder health. No new features. |
 | Exams, early | Wed 9 – Sun 13 Dec | ~2 | Recorder health and CI fixes; check new bus zips load. The 7-day expiry warning now fires about 27 Dec. |
 | Exams | Mon 14 – Sun 20 Dec | ~2–3 | Recorder health; polish. The bus schedule now ends 3 Jan 2027, not 20 Dec. If GRT publishes the next zip, run the Stage 4 cutover check. |
-| Wrap-up | Mon 21 – Thu 24 Dec | ~4–6 | 21 Dec light; 22 Dec birthday, recorder check only. 23–24 Dec: final baseline on the full archive (Stage 5b), final model card, README metrics measured from real data, demo, finalized resume bullets. Before 24 Dec, confirm the expiry alert will page over the break (bus window ends 3 Jan). |
+| Wrap-up | Mon 21 – Thu 24 Dec | ~4–6 | 21 Dec light; 22 Dec birthday, recorder check only. 23–24 Dec: train and benchmark the tree and baseline (Stages 5b–5c), update the model card and README with measured results, and finalize supported resume bullets. Before 24 Dec, confirm the expiry alert will page over the break (bus window ends 3 Jan). |
 | **Total** | **25 Nov – 24 Dec** | **~56–65** | Was ~65–79. Build days are Thu 26 Nov – Tue 1 Dec and Sat 5 – Sun 6 Dec; Wed 2 – Fri 4 Dec had no GRT work. |
 
-**Never cut:** the recorder (Stage 0) or the static refresh (Stage 2/4; the bus window ends 3 Jan 2027). **Protect the 7 Dec launch next**, because term-time users are worth more than polish. If time slips, cut polish first, then the GBT.
+**Never cut:** the recorder (Stage 0) or the static refresh (Stage 2/4; the bus window ends 3 Jan 2027). **Protect the 7 Dec launch next**, because term-time users are worth more than polish. If time slips, cut polish and optional model features before cutting time from the head-to-head evaluation.
 
 ---
 
@@ -527,17 +527,13 @@ Hosts: Aaron's MacBook is the public host, and Aaron's Linux box runs the same s
 
 ## Stage 5b: Baseline model + model card (v0 Mon 7 Dec, was Sat 5 Dec; final Wed 23 – Thu 24 Dec)
 
-Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weekend) on a time-held-out split, never a random one. Compare it against GRT's own prediction. Report MAE, median AE, and late/early tables at 3 and 5 minutes, sliced by ION 301 and the UW routes. Write a model card covering the dates, sample size, and holiday skew. **v0 (Mon 7 Dec)** uses the roughly 12 days recorded so far and is marked *preliminary*; keep it off the resume. **Final (23–24 Dec)** retrains on the full archive with a time-held-out split and is the version whose numbers you quote.
+Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weekend) on a time-held-out split, never a random one. Compare it against GRT's own prediction. Report MAE, median AE, and late/early tables at 3 and 5 minutes, sliced by ION 301 and the UW routes. Write a model card covering the dates, sample size, and holiday skew. **v0 (Mon 7 Dec)** uses the roughly 12 days recorded so far and is marked *preliminary*; keep it off the resume. **Final (23–24 Dec)** retrains on earlier archive days and is scored on the same held-out arrivals as the tree and GRT.
 
-## Stage 5c: GBT model (stretch, likely skip) `[orchestration]` `[branch]`
+## Stage 5c: Gradient-boosted tree (first benchmark Wed 23 – Thu 24 Dec) `[orchestration]` `[branch]`
 
-Run this stage only if 5b has enough clean labels for a walk-forward evaluation.
+**Task**
 
-**Task:**
-> Goal: a LightGBM delay model that beats both the mean baseline and GRT's prediction on a time-held-out window, or a documented decision not to ship it.
-> Parallel subtasks: (1) weather features from ECCC citypage and climate-hourly; (2) headway and previous-vehicle delay features; (3) a walk-forward eval harness with a frozen split and an MAE ceiling test.
-> Constraints: split by time only; don't use only holiday dates (24 Dec onward) as the test set; don't oversell about four weeks of data.
-
+Train a small gradient-boosted tree and compare its MAE with GRT and the historical baseline on a fixed set of later arrivals. Prioritize ION 301 at University of Waterloo Station. Score all three at the same lead time against vehicle-observed arrivals and record coverage, sample size, dates, and errors in the model card. Keep the first run focused on features available from the schedule and live feed at prediction time. Explore weather and additional vehicle features after the first benchmark. Use a held-out window that includes in-term service where available. If December provides too few observed arrivals, document the preliminary result and extend the benchmark into January.
 
 **Branch plan (draft):** re-check against the repo before executing. `merge_evaluations` gets filled in at merge time.
 
@@ -549,21 +545,21 @@ Run this stage only if 5b has enough clean labels for a walk-forward evaluation.
       "name": "feat/s5c-1-walkforward-eval",
       "type": "parallel_task",
       "base_branch": "stage/5c-gbt",
-      "purpose": "Frozen time-based split, walk-forward harness, and an MAE ceiling test. Useful even if the GBT is dropped.",
+      "purpose": "Frozen time-based split and matched lead-time scoring for the historical baseline, GRT, and the tree.",
       "owned_paths_or_scope": [
         "model/eval/",
         "tests/model/"
       ],
       "depends_on": [],
       "exit_criteria": [
-        "Reproduces the 5b baseline MAE exactly"
+        "Scores all three predictors on identical held-out arrivals with reported coverage"
       ]
     },
     {
       "name": "spike/s5c-2-weather-features",
       "type": "spike",
       "base_branch": "stage/5c-gbt",
-      "purpose": "ECCC citypage and climate-hourly features.",
+      "purpose": "Optional follow-up using ECCC citypage and climate-hourly features.",
       "owned_paths_or_scope": [
         "model/features/weather.py"
       ],
@@ -576,7 +572,7 @@ Run this stage only if 5b has enough clean labels for a walk-forward evaluation.
       "name": "spike/s5c-3-headway-features",
       "type": "spike",
       "base_branch": "stage/5c-gbt",
-      "purpose": "Scheduled headway and previous-vehicle / same-trip recent delay.",
+      "purpose": "Optional follow-up using scheduled headway and previous-vehicle delay.",
       "owned_paths_or_scope": [
         "model/features/headway.py"
       ],
@@ -589,18 +585,16 @@ Run this stage only if 5b has enough clean labels for a walk-forward evaluation.
       "name": "spike/s5c-4-gbt-train",
       "type": "spike",
       "base_branch": "stage/5c-gbt",
-      "purpose": "Train LightGBM using the features that earned their place.",
+      "purpose": "Train and benchmark LightGBM with schedule and live-feed features available at the prediction cutoff.",
       "owned_paths_or_scope": [
         "model/gbt/"
       ],
       "depends_on": [
-        "feat/s5c-1-walkforward-eval",
-        "spike/s5c-2-weather-features",
-        "spike/s5c-3-headway-features"
+        "feat/s5c-1-walkforward-eval"
       ],
       "exit_criteria": [
-        "Beats both the mean baseline and GRT's prediction on the held-out window, so it is promoted to feat/s5c-5-gbt",
-        "Otherwise discarded and the outcome recorded in the model card"
+        "Records the comparison and sample size in the model card",
+        "Uses held-out results to decide whether to promote the model for serving"
       ]
     }
   ],

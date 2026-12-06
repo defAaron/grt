@@ -9,7 +9,7 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 1. records the live feed every ~30 s into an immutable raw archive
 2. joins it to the static schedule to compute real delays
 3. raises alerts when the data looks wrong (stale feed, missing vehicles, schedule about to expire)
-4. trains a delay model and compares it with GRT's own predictions
+4. benchmarks a gradient-boosted delay model and a historical baseline against GRT's live ETAs
 5. serves an "Is my bus late?" page for UW students
 
 **Status:** Stage 0 is live: the raw recorder has run 24/7 since 25 Nov 2026 (see [recorder/README.md](recorder/README.md)). Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core: processor, backfill from 25 Nov, static expiry alert) and Stage 3 (tests, CI gating `main`, watchdog) closed on 30 Nov. Stage 4 (API, map, observability) is next.
