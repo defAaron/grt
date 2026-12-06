@@ -1,13 +1,20 @@
-# Production reverse proxy (docker-compose.prod.yml). GRT_DOMAIN comes from the host .env;
-# Caddy obtains and renews its certificate automatically once the DNS A record points here.
-{$GRT_DOMAIN} {
+# Local reverse proxy in front of the Cloudflare Tunnel (docker-compose.prod.yml, service `proxy`).
+# Plain HTTP on 127.0.0.1 only (host network): Cloudflare terminates TLS.
+{
+	auto_https off
+	admin localhost:2019
+}
+
+http://:{$GRT_HTTP_PORT:8080} {
+	bind 127.0.0.1
 	encode zstd gzip
 
 	# The web build calls the API at /api (web/src/api.ts); the API itself serves at /.
 	handle_path /api/* {
-		reverse_proxy api:8000
+		reverse_proxy 127.0.0.1:8000
 	}
 
+	# The UW "Is my bus late?" page at /, the live map at /map (single-page app fallback).
 	handle {
 		root * /srv
 		try_files {path} /index.html
@@ -15,7 +22,6 @@
 	}
 
 	header {
-		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
