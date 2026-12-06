@@ -22,6 +22,13 @@ def test_fresh_and_stale_heartbeat(tmp_path):
     assert not heartbeat_status(tmp_path, NOW)["ok"]
 
 
+def test_heartbeat_with_no_successful_fetch(tmp_path):
+    unix_ms = int((NOW.timestamp() - 10) * 1000)
+    (tmp_path / "heartbeat.json").write_text(json.dumps({"unix_ms": unix_ms, "ok": 0, "total": 5}))
+    status = heartbeat_status(tmp_path, NOW)
+    assert not status["ok"] and status["last_cycle"] == {"ok": 0, "total": 5}
+
+
 def test_missing_heartbeat(tmp_path):
     status = heartbeat_status(tmp_path, NOW)
     assert not status["ok"] and "unreadable" in status["error"]
