@@ -30,9 +30,10 @@ def heartbeat_status(archive: Path, now: datetime, limit: float = HEARTBEAT_SECO
         age = now.timestamp() - beat["unix_ms"] / 1000
     except (OSError, ValueError, KeyError) as exc:
         return {"path": str(path), "ok": False, "error": f"heartbeat unreadable: {exc}"}
+    # The recorder writes a heartbeat even when every fetch failed, so require a successful fetch.
     return {
         "path": str(path),
-        "ok": age <= limit,
+        "ok": age <= limit and beat.get("ok", 0) > 0,
         "age_seconds": round(age),
         "limit_seconds": limit,
         "last_cycle": {"ok": beat.get("ok"), "total": beat.get("total")},
