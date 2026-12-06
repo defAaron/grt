@@ -186,7 +186,7 @@ This is the same shape as Voltra's "API in front of an ETL pipeline" and Flux's 
 | Tests | pytest, Hypothesis, recorded `.pb` fixtures | Property tests + replay tests are what intern postings mean by tests that gate a build. |
 | CI | GitHub Actions | Lint, unit, property, and replay tests must pass before merge. |
 | Observability | Prometheus + Grafana + structured JSON logs | p50/p99 ingest lag, throughput, entity counts, alert rate. |
-| Deploy | Docker Compose on a small VPS (Hetzner/OVH) or Fly.io/Railway | One compose file for local and prod. A small VPS is usually cheaper once Timescale + Redis + Grafana are running; pick one host on Sun 6 December (Stage 5a) and measure cost. |
+| Deploy | Docker Compose on Aaron's own Linux box behind a free Cloudflare Tunnel | Decided Sun 6 December: everything must be free, so no VPS was bought. The box is best-effort: when it sleeps or restarts, the site and the recorder pause, and the archive has gaps. `ops/box-up.sh` restarts everything (docs/deploy.md). |
 
 Out of scope for v1 (see stretch): Kafka, Kubernetes, a public trip planner, native mobile.
 
@@ -258,7 +258,7 @@ Even with a recorder starting today, you will have at most about four weeks of r
 ## 8. Deployment
 
 - Local and prod share the same `docker-compose.yml` (poller, processor, Redis, Timescale, API, Prometheus, Grafana, optional frontend).
-- Production: one small VPS or a Fly.io/Railway project, region close to Ontario, HTTPS, secrets in the host env, daily disk backups of the raw `.pb` archive and the database. Land this on **Sun 6 December**, before the Mon 7 December launch.
+- Production: Aaron's Linux box (free, best-effort; it sleeps, and the archive has gaps when it does) behind a Cloudflare Tunnel, which handles HTTPS. No inbound ports, secrets in the box's gitignored `.env`, daily backups of the raw `.pb` archive and the database. Land this on **Sun 6 December**, before the Mon 7 December launch.
 - Retention: keep raw feeds for the whole collection window (they are small: on the order of a mid-afternoon ~280 KB of RT payloads every 30 seconds, which will be lower overnight — *measure actual daily disk*). Compress Timescale chunks older than 14 days; keep rollups.
 - Public site: unofficial-project disclaimer, Region and ECCC attribution as required, no GRT/Region logos.
 - Health: `/health` checks last successful poll age and DB connectivity; that is also a quality alert source.
@@ -301,7 +301,7 @@ The total is a little higher than the previous version's ~62–71 hours, because
 | Thu 3 Dec | COMMST223 8:30–10:20; CS135 2:30–3:50 | 5–6 | Stage 4: Prometheus metrics (ingest/write lag, throughput, archive age) and a Grafana skeleton; local end-to-end. Share a tunnel URL with one or two classmates for a first look. **Close Stage 4 core.** *Actual: no GRT work. API and map moved to Sat 5 Dec; Grafana cut to a minimal panel or deferred; the preview is optional.* |
 | Fri 4 Dec | MATH137 9:30–10:20; MATH135 12:30–1:20 | 5–6 | **Stage 5a:** deploy to the chosen host with TLS and daily backups. **Stage 5d:** the UW "Is my bus late?" page with presets, the unofficial-project disclaimer, and attribution. **Build done.** *Actual: no GRT work; rescheduled the same day. Moved to Sun 6 Dec.* |
 | Sat 5 Dec | — | ~6 | **Stage 4 core.** Pin the API models; FastAPI `/vehicles`, `/stop/{id}`, `/health` with contract tests; React + MapLibre live map against the API; local end-to-end. **Close Stage 4 core.** |
-| Sun 6 Dec | — | ~6 | **Stage 5a:** deploy to an always-on host: recorder, ingest, processor, API, expiry alert, TLS, daily backups, `GRT_ALERT_WEBHOOK` set. **Stage 5d:** the UW "Is my bus late?" page with presets, the unofficial-project disclaimer, and attribution. Grafana: a minimal freshness/expiry panel, or deferred. **Build done.** |
+| Sun 6 Dec | — | ~6 | **Stage 5a:** deploy (*Actual: on Aaron's best-effort Linux box behind a free Cloudflare Tunnel; no VPS*): recorder, ingest, processor, API, expiry alert, TLS, daily backups, `GRT_ALERT_WEBHOOK` set. **Stage 5d:** the UW "Is my bus late?" page with presets, the unofficial-project disclaimer, and attribution. Grafana: a minimal freshness/expiry panel, or deferred. **Build done.** |
 
 **By Sunday 6 December (was Friday 4 December), everything you build is done:** Stages 1–4, deploy, and the UW page. Still to come are things that need time to pass: launch traffic, more recorded data, the next bus schedule (due before 3 January), and measured numbers.
 
