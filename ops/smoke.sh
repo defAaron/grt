@@ -1,34 +1,48 @@
 #!/usr/bin/env bash
-# Post-deploy verification (docs/deploy.md). Run on the VPS from the repo checkout:
-#   ops/smoke.sh               # status checks
-#   ops/smoke.sh --test-alert  # also send a test page to GRT_ALERT_WEBHOOK
+# Post-start checks (docs/deploy.md §5). Run on the box from the repo checkout:
+#   ops/smoke.sh                                   # base URL: the quick-tunnel URL file
+#   ops/smoke.sh https://<words>.trycloudflare.com # or any base URL (named tunnel, or
+#                                                  # http://127.0.0.1:8080 for local only)
+#   ops/smoke.sh <base-url> --test-alert           # also send a test page to GRT_ALERT_WEBHOOK
 # Exits non-zero if any check fails.
-set -euo pipefail
+set -uo pipefail
+# shellcheck source=ops/box-lib.sh
+source "$(dirname "$0")/box-lib.sh"
 
-cd "$(dirname "$0")/.."
-if [[ -f .env ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source .env
-  set +a
-fi
-: "${GRT_DOMAIN:?Set GRT_DOMAIN in .env}"
-compose=(docker compose -f docker-compose.prod.yml)
+base=${1:-$(cat "$URL_FILE" 2>/dev/null || true)}
+[[ -n $base ]] || { echo "usage: ops/smoke.sh <base-url> [--test-alert]" >&2; exit 2; }
+base=${base%/}
+extra=()
+[[ ${2:-} == --test-alert ]] && extra=(--test-alert)
 fail=0
 
 echo "== containers"
-"${compose[@]}" ps --format 'table {{.Service}}\t{{.Status}}'
+"${COMPOSE[@]}" ps --format 'table {{.Service}}\t{{.Status}}' || fail=1
 
-echo "== heartbeat, static schedule end dates${1:+, test alert}"
-# watchdog has the archive (read-only), the database and GRT_ALERT_WEBHOOK.
-"${compose[@]}" exec -T watchdog /app/.venv/bin/python -m quality.status --archive /archive "$@" || fail=1
+echo "== heartbeat and static schedule end dates${extra:+, test alert}"
+# The watchdog container has the archive (read-only), the database and GRT_ALERT_WEBHOOK.
+"${COMPOSE[@]}" exec -T watchdog /app/.venv/bin/python -m quality.status --archive /archive "${extra[@]}" || fail=1
 
-echo "== https://$GRT_DOMAIN/api/health"
-curl -fsS --max-time 15 "https://$GRT_DOMAIN/api/health" || fail=1
-echo
+echo "== $base/api/health"
+health=$(curl -fsS --max-time 20 "$base/api/health") || fail=1
+echo "$health"
+if ! python3 -c 'import json,sys; sys.exit(not json.loads(sys.argv[1])["database"])' "$health" 2>/dev/null; then
+  echo "FAIL: /api/health does not report database: true" >&2
+  fail=1
+fi
 
-echo "== https://$GRT_DOMAIN/ (web page)"
-curl -fsS --max-time 15 -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' "https://$GRT_DOMAIN/" || fail=1
+echo "== $base/ (UW page)"
+code=$(curl -sS --max-time 20 -o "$RUN_DIR/smoke-index.html" -w '%{http_code}' "$base/") || fail=1
+echo "HTTP $code"
+[[ $code == 200 ]] || fail=1
+# The disclaimer is rendered by the JS bundle, so check the bundle the page loads.
+js=$(grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' "$RUN_DIR/smoke-index.html" | head -1)
+if [[ -n $js ]] && curl -fsS --max-time 20 "$base$js" | grep -q "Unofficial student project"; then
+  echo "disclaimer text found in $js"
+else
+  echo "FAIL: disclaimer text not found in the page bundle" >&2
+  fail=1
+fi
 
 if ((fail)); then
   echo "SMOKE CHECK FAILED" >&2
