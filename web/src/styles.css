@@ -247,3 +247,147 @@ footer p {
     border-top: 1px solid var(--line);
   }
 }
+
+/* --- Map page: link to the UW page ------------------------------------------------------- */
+.nav-link {
+  margin-right: 8px;
+  color: inherit;
+}
+
+/* --- UW "Is my bus late?" page: mobile first, one column, scrolls normally ---------------- */
+.uw {
+  max-width: 640px;
+  min-height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.uw-head {
+  padding: 16px 16px 0;
+}
+
+.uw-head h1 {
+  font-size: 24px;
+  margin: 0;
+}
+
+.uw-head p {
+  margin: 2px 0 0;
+}
+
+.presets {
+  padding: 0 16px;
+}
+
+.preset-group h2 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 14px 0 6px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  min-height: 44px; /* touch target */
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.uw-main {
+  flex: 1;
+  display: block;
+  padding: 8px 16px 16px;
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+
+.card h2,
+.card h3 {
+  margin-top: 0;
+}
+
+.summary .answer {
+  font-size: 20px;
+  line-height: 1.35;
+  margin: 6px 0;
+}
+
+.error-card {
+  color: var(--error-fg);
+}
+
+.error-card button {
+  min-height: 44px;
+}
+
+.banner {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.banner.warn {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.routes {
+  margin-top: 4px;
+}
+
+.arrivals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.arrivals li {
+  display: grid;
+  grid-template-columns: 3.5em 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+}
+
+.arrivals li:first-child {
+  border-top: 0;
+}
+
+.arrivals .route {
+  font-weight: 700;
+}
+
+.small {
+  font-size: 13px;
+}
+
+.uw footer {
+  padding: 12px 16px 24px;
+}

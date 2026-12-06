@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { NotFound, fetchHealth, fetchStop, fetchVehicles, type Health, type Stop, type Vehicle } from "./api";
 import { ago, type Band } from "./format";
+import { Footer } from "./Footer";
 import { StopPanel } from "./StopPanel";
 import { BAND_COLOURS, VehicleMap } from "./VehicleMap";
 
@@ -79,6 +80,9 @@ export default function App() {
   return (
     <div className="app">
       <header className="status" role="status">
+        <a className="nav-link" href="/">
+          ← Is my bus late? (UW)
+        </a>{" "}
         {vehicleError ? (
           <span className="error">{vehicleError}</span>
         ) : stale ? (
@@ -107,16 +111,7 @@ export default function App() {
           </ul>
         </aside>
       </main>
-      <footer>
-        <p>
-          <strong>Unofficial student project.</strong> Not affiliated with or endorsed by Grand River Transit or the Region of
-          Waterloo. Delays are estimates computed from GRT's public GTFS feeds; check official sources before you travel.
-        </p>
-        <p>
-          Transit data: Grand River Transit open data. Weather data: Environment and Climate Change Canada. Map: ©
-          OpenStreetMap contributors, OpenFreeMap.
-        </p>
-      </footer>
+      <Footer map />
     </div>
   );
 }
