@@ -68,7 +68,13 @@ export interface Health {
   feeds: FeedAge[];
 }
 
-const BASE = import.meta.env.VITE_API_BASE ?? "/api";
+/** VITE_API_BASE_URL (or the older VITE_API_BASE), else same-origin /api; no trailing slash. */
+export function apiBase(env: { VITE_API_BASE_URL?: string; VITE_API_BASE?: string }): string {
+  const base = env.VITE_API_BASE_URL?.trim() || env.VITE_API_BASE?.trim() || "/api";
+  return base.replace(/\/+$/, "");
+}
+
+const BASE = apiBase(import.meta.env);
 
 export class NotFound extends Error {}
 
