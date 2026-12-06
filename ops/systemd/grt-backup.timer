@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the GRT backup daily at 04:30 Toronto time
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 America/Toronto
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
