@@ -1,123 +1,150 @@
-# Deploy runbook (Stage 5a): this box behind a Cloudflare Tunnel
+# Deploy runbook (Stage 5a): Aaron's Mac behind a Cloudflare Tunnel
 
-Everything is free: no VPS, no card, no paid service. The stack runs on Aaron's Linux box: Debian 13, no systemd, `box` has passwordless sudo, and data lives on `/workspace`. It's reachable through a Cloudflare Tunnel, and no inbound ports are opened. The box is **best-effort**. Whenever it sleeps or restarts, the site, the API, and the recorder all stop, and the archive has a gap for that time. After a restart, run `ops/box-up.sh`. That one command brings everything back.
+Everything is free: no VPS, no card, no paid service, no sign-up for the default path.
 
-**How it runs:** Docker Compose (`docker-compose.prod.yml`) with **host networking**. Docker installs and runs on this box: `docker.io` and `docker-compose` from Debian apt; `docker run hello-world` worked on 6 Dec. But the default bridge network doesn't work on this VM: container DNS and container-to-container TCP time out. So every service uses `network_mode: host` and binds to **127.0.0.1 only**:
+| Host | Role | Runs |
+| --- | --- | --- |
+| **Aaron's MacBook** (macOS, Apple Silicon) | **Public host, awake-only** | The stack in Docker Desktop (no recorder container), a Cloudflare quick tunnel, and the backup loop. The archive `~/grt-archive` is written by the existing launchd agent `local.grt.recorder`. |
+| **Aaron's Linux box** (`/workspace/code/grt-deploy`) | **Backup recorder** | The same stack *with* its own recorder writing `/workspace/grt-archive`. Its tunnel can't connect (§10), so it is not public. |
 
-| Service | Address |
-| --- | --- |
-| Redis | 127.0.0.1:6379 |
-| TimescaleDB 2.17.2 (pg16) | 127.0.0.1:5432 |
-| API | 127.0.0.1:8000 |
-| proxy (Caddy, plain HTTP) | 127.0.0.1:8080 |
+**Awake-only.** The site, the API and the Mac's recorder run only while the Mac is awake. **Closing the lid or letting the Mac sleep pauses everything**: the public URL goes down and the Mac archive has a gap for that time (the Linux box keeps recording). After every wake, run `ops/box-up.sh` (§3). The quick-tunnel URL changes every time cloudflared restarts, so re-share it after each restart, or set up a named tunnel (§5).
 
-Caddy serves `/` = the UW "Is my bus late?" page, `/map` = the live map, and `/api/*` = the API. `cloudflared` runs on the host, connects *out* to Cloudflare, and forwards public HTTPS to the proxy. Cloudflare terminates TLS.
+**How it runs on the Mac:** Docker Compose (`docker-compose.prod.yml`) in Docker Desktop with normal bridge networking. Only the proxy publishes a port, and only on `127.0.0.1:8080`; Redis, TimescaleDB and the API have no host ports. `cloudflared` runs on the Mac, connects *out* to Cloudflare, and forwards public HTTPS to the proxy. No inbound ports are opened. Caddy serves `/` = the UW "Is my bus late?" page, `/map` = the live map, and `/api/*` = the API.
 
 | File | What it does |
 | --- | --- |
-| `ops/box-up.sh` | Start or restart everything: dockerd, the stack, the tunnel, and the backup loop. Idempotent. |
-| `ops/box-down.sh` | Stop the tunnel, the backup loop, and the containers. Data is kept. `--dockerd` also stops dockerd. |
-| `ops/box-status.sh` | Show what's running: containers, tunnel and URL, backup loop, heartbeat age |
-| `ops/box-tunnel.sh` | cloudflared restart loop. Writes the quick-tunnel URL to `/workspace/code/grt-tunnel-url.txt`. |
-| `ops/backup.sh`, `ops/backup-loop.sh` | Daily DB dump and archive mirror. The loop replaces cron, which this box doesn't have. |
-| `ops/smoke.sh [base-url]` | Checks: containers, heartbeat, schedule end dates, `/api/health`, UW page |
-| `python -m quality.status` | The heartbeat, expiry, and `--test-alert` check that `smoke.sh` runs |
-| `docker-compose.prod.yml`, `ops/caddy/Caddyfile` | The stack and the local proxy |
+| `ops/init-env.sh` | Write `.env` from `.env.example` with a generated password and the host's defaults (once; never overwrites) |
+| `ops/build-web.sh [ref]` | Build the UW page (default: `origin/feat/uw-page`) into `GRT_WEB_DIST` with `npm ci && npm run build` |
+| `ops/box-up.sh` | Start or restart everything: Docker, the stack, the tunnel loop, the backup loop, optional `caffeinate`. Idempotent. |
+| `ops/box-down.sh` | Stop the tunnel, backup loop, `caffeinate` and containers. Data is kept. `--docker` also quits Docker Desktop (or stops dockerd on Linux). Never touches launchd. |
+| `ops/box-status.sh` | What's running, the tunnel state and URL, heartbeat age, which process writes the archive |
+| `ops/box-tunnel.sh` | cloudflared restart loop with backoff and a plain-language diagnosis when the edge is unreachable |
+| `ops/backup.sh`, `ops/backup-loop.sh` | Daily DB dump and archive mirror |
+| `ops/smoke.sh [base-url] [--test-alert]` | Checks: containers, heartbeat, schedule end dates, `/api/health`, UW page |
+| `ops/box-lib.sh` | Shared helpers with the macOS/Linux differences (bash 3.2-safe) |
+| `docker-compose.prod.yml` | The stack (Mac: used alone) |
+| `docker-compose.linux.yml` | Linux-box override: host networking, everything on 127.0.0.1 |
+| `ops/caddy/Caddyfile` | The proxy |
 | `db/migrations/0004_compression.sql` | Timescale compression for chunks older than 14 days |
 
 Paths outside the repo:
 
-| Path | Contents |
-| --- | --- |
-| `/workspace/grt-archive` | Raw archive |
-| `/workspace/grt-run` | Pid files and logs |
-| `/workspace/grt-docker` | Docker data root: images and the database volume |
-| `/workspace/grt-backups` | Backups |
-| `/workspace/code/grt-tunnel-url.txt` | Current quick-tunnel URL |
+| | Mac | Linux box |
+| --- | --- | --- |
+| Checkout the stack runs from | `~/grt-deploy` (branch `feat/deploy`) | `/workspace/code/grt-deploy` |
+| Raw archive | `~/grt-archive` (launchd writes, stack reads) | `/workspace/grt-archive` (stack recorder writes) |
+| State: pid files, logs, tunnel status | `~/grt-deploy-state` | `/workspace/grt-run` |
+| Quick-tunnel URL | `~/grt-deploy-state/tunnel-url.txt` | `/workspace/code/grt-tunnel-url.txt` |
+| Web build | `~/grt-deploy-state/web-dist` | `/workspace/code/grt-web-dist` |
+| Backups | `~/grt-backups` | `/workspace/grt-backups` |
+| Docker data (images, DB volume) | Docker Desktop's VM disk | `/workspace/grt-docker` |
 
-## Exactly one recorder
+Don't run the deploy from your working checkout (`~/Desktop/coding/grt`): the deploy uses its own clone, `~/grt-deploy`, so `git pull` there never touches your own work.
 
-Only one recorder may ever write `/workspace/grt-archive`. The stack's `recorder` container replaces the old `/workspace/grt-recorder/run.sh` loop. Leave that loop's files alone, but **never run it while the stack is up**.
+## Exactly one recorder per archive
 
-`ops/box-up.sh` refuses to start if it finds any other `python -m recorder.recorder` or `grt-recorder/run.sh` process. `ops/box-status.sh` warns about them. Check by hand with:
+Only one recorder may ever write an archive, and archive files are never overwritten or deleted.
+
+**On the Mac (default, `GRT_RUN_RECORDER=0`):** the launchd agent `local.grt.recorder` (installed by `ops/install-recorder.sh`) stays the only writer of `~/grt-archive`, and launchd is left alone. The stack's `recorder` service is in the compose profile `recorder` and doesn't start. Every stack service mounts `~/grt-archive` **read-only**:
+
+- The poller reads new files and keeps its progress in Redis (`<stream>:published:v1` / `<stream>:skipped:v1` sets), not in the archive.
+- The static refresh, processor, API and watchdog only read.
+- The watchdog checks `~/grt-archive/heartbeat.json`, whoever writes it, so heartbeat alerts keep working without a recorder container. `ops/box-up.sh` warns when that heartbeat is older than 120 s (the launchd agent isn't running or the Mac just woke), and `ops/box-status.sh` shows the launchd state.
+
+`ops/box-up.sh` also stops a stack recorder container left over from an earlier run with `GRT_RUN_RECORDER=1`.
+
+**Handover (not the default; only if you want the container to record on the Mac instead of launchd).** There is a gap of under a minute (the recorder polls every 15 s) while the writers swap:
 
 ```sh
-pgrep -af 'recorder\.recorder|grt-recorder/run\.sh'
+cd ~/grt-deploy
+launchctl bootout gui/$(id -u)/local.grt.recorder   # stop the launchd recorder (the plist stays installed)
+pgrep -fl recorder.recorder                         # must print nothing
+sed -i '' 's/^GRT_RUN_RECORDER=.*/GRT_RUN_RECORDER=1/' .env
+ops/box-up.sh                                       # starts the recorder container; waits for a fresh heartbeat
 ```
 
-Shells that merely mention those words match too, so look at the commands it prints. The recorder container runs as `box` (uid 1000), so new files have the same owner as the existing archive. Files are never overwritten.
+Going back: set `GRT_RUN_RECORDER=0` and run `ops/box-up.sh` (stops the container), then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.grt.recorder.plist`. With `GRT_RUN_RECORDER=1`, `ops/box-up.sh` **refuses to start** while any other `python -m recorder.recorder` process runs (the launchd agent, or the old `grt-recorder/run.sh` loop on Linux).
 
-## 1. One-time setup
+**On the Linux box (`GRT_RUN_RECORDER=1`):** the stack's recorder container is the only writer of `/workspace/grt-archive`. The old `/workspace/grt-recorder/run.sh` loop must stay stopped; leave its files alone. The two hosts write **separate archives**, so the Mac and the Linux box recording at the same time is fine and gives two copies.
+
+## 1. One-time setup on the Mac (all free)
+
+Already installed: Docker Desktop, Homebrew, `uv`, `node@22`, Python 3.11, git. Add:
 
 ```sh
-# Docker (free, Debian apt). ops/box-up.sh also installs it if it's missing.
-sudo apt-get update && sudo apt-get install -y docker.io docker-compose rsync
-
-# cloudflared (free; official release binary, checked against the SHA-256 in the release notes)
-V=$(curl -fsSL https://api.github.com/repos/cloudflare/cloudflared/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')
-mkdir -p ~/.local/bin
-curl -fsSLo /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/download/$V/cloudflared-linux-amd64
-sha256sum /tmp/cloudflared        # compare with "cloudflared-linux-amd64: <sha>" in the $V release notes
-install -m 0755 /tmp/cloudflared ~/.local/bin/cloudflared && cloudflared --version
-
-# Web build served at / (the UW page; until PR #28 merges, build it from the feat/uw-page branch)
-cd /workspace/code/grt && git fetch && git worktree add ../grt-uwpage origin/feat/uw-page
-cd ../grt-uwpage/web && npm ci && npm run build && rm -rf /workspace/code/grt-web-dist && cp -r dist /workspace/code/grt-web-dist
+brew install cloudflared            # Cloudflare's tunnel client; quick tunnels need no account
+brew install node@22                # skip if present; keg-only, the scripts find /opt/homebrew/opt/node@22/bin
+git clone -b feat/deploy https://github.com/defAaron/grt.git ~/grt-deploy
+cd ~/grt-deploy
+ops/init-env.sh                     # writes .env (chmod 600): password, GRT_POLLER_SINCE_MS=now, Mac paths
+ops/build-web.sh                    # UW page from origin/feat/uw-page -> ~/grt-deploy-state/web-dist
 ```
+
+Open Docker Desktop once by hand (`open -a Docker`) and accept its first-run prompts; personal use is free. Docker Desktop shares `/Users` with containers by default, so `~/grt-archive` and `~/grt-deploy-state` mount without extra settings. If you changed **Settings → Resources → File sharing**, make sure `/Users/aarondutta` (or `/Users`) is still listed.
+
+After PR #28 merges, build from `main` instead: `ops/build-web.sh origin/main`.
 
 ## 2. Settings (`.env`, gitignored)
 
-```sh
-cd /workspace/code/grt-deploy          # the checkout the stack runs from
-cp .env.example .env && chmod 600 .env
-openssl rand -hex 24                   # paste as POSTGRES_PASSWORD
-nano .env
-```
+`ops/init-env.sh` fills in what's needed. Optional, by hand (`nano .env`):
 
-Set these:
-
-- `POSTGRES_PASSWORD`
-- `GRT_ARCHIVE_DIR=/workspace/grt-archive`
-- `GRT_WEB_DIST=/workspace/code/grt-web-dist`
-- `GRT_POLLER_SINCE_MS=$(date +%s%3N)`, the time of the first start, so the live poller streams only new files (older ones go through the backfill in §6)
-- `GRT_TUNNEL=quick`
-- `GRT_ALERT_WEBHOOK`: a free Discord or Slack incoming webhook. Without it the watchdog logs `GRT_ALERT_WEBHOOK is not set; alerts are only logged` and keeps running.
+- `GRT_ALERT_WEBHOOK`: a free Discord or Slack incoming webhook URL. **Not set yet.** Without it the watchdog logs `GRT_ALERT_WEBHOOK is not set; alerts are only logged` and keeps running, and `smoke.sh --test-alert` reports that nothing was delivered.
+- `GRT_CAFFEINATE=1`: while on AC power, `ops/box-up.sh` runs `caffeinate -i -s` so the Mac doesn't idle-sleep. On battery it's skipped. **It can't stop sleep when the lid closes**; a closed lid still pauses everything.
+- `GRT_TUNNEL`: `quick` (default), `named` (§5), or `off` (local only).
 
 Never commit `.env`. Cloudflare credentials (`TUNNEL_TOKEN`, `~/.cloudflared/*`) also stay out of the repo.
 
-## 3. Start, restart after a box restart, stop
+## 3. Start, restart after wake, stop
 
 ```sh
-cd /workspace/code/grt-deploy
-ops/box-up.sh       # after every box restart or wake-up; safe to re-run at any time
-ops/box-status.sh   # what's running, the public URL, heartbeat age
-ops/box-down.sh     # stop (volumes and archive kept); --dockerd also stops dockerd
+cd ~/grt-deploy
+ops/box-up.sh       # after every wake or reboot; safe to re-run at any time
+ops/box-status.sh   # what's running, the public URL, heartbeat age, archive writer
+ops/box-down.sh     # stop (DB volume and archive kept); --docker also quits Docker Desktop
 ```
 
 `ops/box-up.sh` does these steps in order:
 
-1. Starts `dockerd` with `--data-root /workspace/grt-docker`. Nothing starts it at boot here.
-2. Checks for other recorders.
-3. Runs `docker compose up -d --build`.
-4. Starts the tunnel loop and the backup loop with `setsid nohup`, so they outlive the terminal.
-5. Waits for a fresh heartbeat and the tunnel URL, then prints the status.
+1. Checks `.env` (else: run `ops/init-env.sh`).
+2. Starts Docker Desktop if needed (`open -a Docker`, waits up to 3 minutes for `docker info`).
+3. Recorder check (above).
+4. Checks the web build exists (else: run `ops/build-web.sh`).
+5. Runs `docker compose -f docker-compose.prod.yml up -d --build --remove-orphans`.
+6. Starts the tunnel loop and the backup loop in the background (they survive closing the terminal), and `caffeinate` if enabled and on AC power.
+7. Waits up to 90 s for the tunnel's first result, then prints the status.
 
-Containers have `restart: unless-stopped`, so they come back by themselves whenever dockerd starts.
+Containers have `restart: unless-stopped`, so they come back by themselves when Docker Desktop starts. After a wake the background loops are usually still alive: `ops/box-up.sh` leaves a running tunnel loop alone, and cloudflared reconnects by itself (the quick-tunnel URL normally stays the same while that cloudflared process lives). If the status isn't `CONNECTED` after a minute, run `ops/box-down.sh && ops/box-up.sh` for a fresh tunnel, which **gets a new URL**. After a reboot the URL is always new.
 
-Logs are in `/workspace/grt-run/*.log` (dockerd, tunnel, backup). Container logs: `sudo docker compose -f docker-compose.prod.yml logs -f --tail=50 <service>`. Running `docker` needs `sudo` unless `box` is in the `docker` group; the scripts use `sudo -n` automatically.
+Logs: `~/grt-deploy-state/tunnel.log` (cloudflared), `tunnel-loop.log`, `backup.log`. Container logs: `docker compose -f docker-compose.prod.yml logs -f --tail=50 <service>`. Launchd recorder: `~/Library/Logs/grt-recorder.log`.
 
-## 4. Public access: quick tunnel now, named tunnel later
+## 4. When the tunnel can't connect (eduroam)
 
-**Quick tunnel (no account; the default, `GRT_TUNNEL=quick`).** `ops/box-tunnel.sh` runs `cloudflared tunnel --url http://127.0.0.1:8080` and writes the random `https://<words>.trycloudflare.com` URL to `/workspace/code/grt-tunnel-url.txt`.
+`ops/box-tunnel.sh` gives each cloudflared attempt `GRT_TUNNEL_CONNECT_SECS` (default 60 s) to register with Cloudflare's edge. If it doesn't, it stops that attempt, deletes the stale URL file, writes a diagnosis to `~/grt-deploy-state/tunnel-status.txt`, and retries after 15 s, 30 s, 60 s, … up to 15 minutes between tries. It never loops silently. The status line looks like:
 
-- **The URL changes every time cloudflared restarts**, including every box restart. Re-share it after each `ops/box-up.sh`.
-- Cloudflare offers trycloudflare for testing only, with no uptime guarantee.
+```
+UNREACHABLE (attempt 3, retry in 60 s): Cloudflare's tunnel edge is unreachable from this network (outbound port 7844 TCP/UDP looks blocked). Campus Wi-Fi such as eduroam and some VMs block tunnels: try another network, e.g. a phone hotspot.
+```
 
-**Named tunnel (stable hostname; free Cloudflare account).** For example, `bus.aarondutta.com`. All of this is free:
+Campus Wi-Fi (eduroam) may block the tunnel's outbound port 7844. If it does:
 
-1. Create a free Cloudflare account. Add the domain (e.g. `aarondutta.com`) on the Free plan.
-2. At the registrar, change the domain's nameservers to the two Cloudflare shows. Moving DNS to Cloudflare is free; the registration stays where it is. Wait until Cloudflare says the domain is active.
-3. On the box, run the steps below. `login` opens a browser link and saves `~/.cloudflared/cert.pem`; `create` saves the tunnel credentials JSON there too. Keep both out of the repo.
+1. Switch the Mac to another network (a phone hotspot works).
+2. Run `ops/box-up.sh` (or wait for the next retry).
+3. Check that `ops/box-status.sh` shows `CONNECTED https://<words>.trycloudflare.com`.
+
+The local site at `http://127.0.0.1:8080` works either way.
+
+## 5. Public access: quick tunnel now, named tunnel later
+
+**Quick tunnel (default, `GRT_TUNNEL=quick`, no account).** `cloudflared tunnel --url http://127.0.0.1:8080` gets a random `https://<words>.trycloudflare.com` URL, saved to `~/grt-deploy-state/tunnel-url.txt`.
+
+- **The URL changes every time cloudflared restarts**: every reboot, `ops/box-down.sh && ops/box-up.sh`, or failed connection attempt that the loop retries. Re-share it each time (`cat ~/grt-deploy-state/tunnel-url.txt`).
+- Cloudflare offers trycloudflare for testing, with no uptime guarantee.
+
+**Named tunnel (stable hostname, e.g. `bus.aarondutta.com`; needs a free Cloudflare account and a domain you already own).** All free:
+
+1. Create a free Cloudflare account. Add the domain on the Free plan.
+2. At the registrar, change the domain's nameservers to the two Cloudflare shows (the registration stays where it is). Wait until Cloudflare says the domain is active.
+3. On the Mac. `login` opens a browser and saves `~/.cloudflared/cert.pem`; `create` saves the tunnel credentials JSON there too. Both stay out of the repo.
 
    ```sh
    cloudflared tunnel login
@@ -125,7 +152,7 @@ Logs are in `/workspace/grt-run/*.log` (dockerd, tunnel, backup). Container logs
    cloudflared tunnel route dns grt bus.aarondutta.com    # creates the CNAME in Cloudflare DNS
    cat > ~/.cloudflared/config.yml <<'YML'
    tunnel: grt
-   credentials-file: /home/box/.cloudflared/<TUNNEL-ID>.json
+   credentials-file: /Users/aarondutta/.cloudflared/<TUNNEL-ID>.json
    ingress:
      - hostname: bus.aarondutta.com
        service: http://127.0.0.1:8080
@@ -135,78 +162,84 @@ Logs are in `/workspace/grt-run/*.log` (dockerd, tunnel, backup). Container logs
 
 4. In `.env`, set `GRT_TUNNEL=named` and `GRT_TUNNEL_NAME=grt`. Then run `ops/box-down.sh && ops/box-up.sh`.
 
-   **Token alternative:** create the tunnel in the Cloudflare dashboard (Zero Trust → Networks → Tunnels). Add a public hostname pointing to `http://127.0.0.1:8080`, copy the token into `.env` as `TUNNEL_TOKEN=...`, and set `GRT_TUNNEL=named`.
+   **Token alternative:** create the tunnel in the Cloudflare dashboard (Zero Trust → Networks → Tunnels), add a public hostname pointing to `http://127.0.0.1:8080`, put the token in `.env` as `TUNNEL_TOKEN=...`, and set `GRT_TUNNEL=named`.
 
 5. Check with `ops/smoke.sh https://bus.aarondutta.com`.
 
-## 5. Verification checklist
+A named tunnel uses the same edge port 7844, so the eduroam note in §4 still applies.
 
-Run `ops/smoke.sh` (it defaults to the quick-tunnel URL) or `ops/smoke.sh <base-url>`. Exit code 0 means all of its checks passed.
+## 6. Verification checklist
 
-- [ ] **Containers:** `ops/box-status.sh` shows redis, timescale, recorder, api, and proxy as `healthy`, and poller, processor, static-refresh, and watchdog as `Up`.
-- [ ] **Heartbeat fresh, and stays fresh for hours:** `smoke.sh` reports `heartbeat.ok: true`. That means the age is ≤ 120 s **and** the last cycle fetched at least one feed (`last_cycle.ok` > 0; the recorder writes a heartbeat even when every fetch fails). Re-check over several hours, and check that new files keep appearing: `find /workspace/grt-archive/rt -mmin -5 -type f | wc -l`.
+Run `ops/smoke.sh` (it defaults to the quick-tunnel URL), `ops/smoke.sh http://127.0.0.1:8080` (local only), or `ops/smoke.sh <base-url>`. Exit code 0 means all of its checks passed.
+
+- [ ] **Containers:** `ops/box-status.sh` shows redis, timescale, api and proxy `healthy`, and poller, processor, static-refresh and watchdog `Up`. On the Mac there is **no** recorder container.
+- [ ] **Archive writer:** `ops/box-status.sh` says `archive writer: external (GRT_RUN_RECORDER=0)` with launchd `state = running`, and doesn't warn about a stack recorder.
+- [ ] **Heartbeat fresh, and stays fresh for hours:** `smoke.sh` reports `heartbeat.ok: true`. That means the age is ≤ 120 s **and** the last cycle fetched at least one feed (the recorder writes a heartbeat even when every fetch fails). New files keep appearing: `find ~/grt-archive/rt -mmin -5 -type f | wc -l`.
 - [ ] **Expiry check:** `static.bus_static.service_end` is `"2027-01-03"` (or later, once GRT publishes the next zip). The watchdog pages 7 days before the end, about 27 Dec.
-- [ ] **Test alert** (once `GRT_ALERT_WEBHOOK` is set): `ops/smoke.sh <base-url> --test-alert` reports `test_alert.delivered: true`, and a `[TEST] grt deploy check` message appears in the channel.
+- [ ] **Test alert** (once `GRT_ALERT_WEBHOOK` is set): `ops/smoke.sh "$(cat ~/grt-deploy-state/tunnel-url.txt)" --test-alert` reports `test_alert.delivered: true`, and a `[TEST] grt deploy check` message appears in the channel.
+- [ ] **Tunnel:** `cat ~/grt-deploy-state/tunnel-status.txt` says `CONNECTED`.
 - [ ] **API over HTTPS:** `<base-url>/api/health` returns `"database": true`. `"status": "ok"` means the feeds are fresh.
-- [ ] **UW page:** `<base-url>/` returns HTTP 200, the bundle contains the disclaimer (`smoke.sh` checks this), and the page works on a phone.
-- [ ] **Backups:** after the first run, `ls /workspace/grt-backups/db` shows a `.dump`. `ops/backup.sh` runs it now.
-- [ ] **Compression jobs:** `sudo docker compose -f docker-compose.prod.yml exec timescale psql -U grt -d grt -c "SELECT hypertable_name FROM timescaledb_information.jobs WHERE proc_name = 'policy_compression';"` lists three hypertables.
+- [ ] **UW page:** `<base-url>/` returns HTTP 200, the bundle has the disclaimer (`smoke.sh` checks), and the page works on a phone on mobile data.
+- [ ] **Backups:** `ops/backup.sh` runs one now; `ls ~/grt-backups/db` shows a `.dump`.
+- [ ] **Compression jobs:** `docker compose -f docker-compose.prod.yml exec timescale psql -U grt -d grt -c "SELECT hypertable_name FROM timescaledb_information.jobs WHERE proc_name = 'policy_compression';"` lists three hypertables.
 
-## 6. Fill the database from the archive (backfill)
+## 7. Fill the database from the archive (backfill)
 
-The live poller only streams files fetched after `GRT_POLLER_SINCE_MS`. Older archived files are loaded with the repo's backfill. The processor's inserts are idempotent upserts, so re-running is safe. Long runs belong in `tmux`.
+The live poller only streams files fetched after `GRT_POLLER_SINCE_MS` (set by `ops/init-env.sh` to the time you ran it). Older archived files load with the repo's backfill. Inserts are idempotent upserts, so re-running is safe. Keep the Mac awake and on AC power for long runs.
 
 ```sh
-cd /workspace/code/grt-deploy && set -a && . ./.env && set +a
-C="sudo docker compose -f docker-compose.prod.yml run --rm -T -v /workspace/grt-run/backfill:/backfill"
+cd ~/grt-deploy && set -a && . ./.env && set +a
+mkdir -p ~/grt-deploy-state/backfill
+C="docker compose -f docker-compose.prod.yml run --rm -T -v $HOME/grt-deploy-state/backfill:/backfill"
 $C processor processor.backfill manifest --archive /archive --until-ms "$GRT_POLLER_SINCE_MS" --out /backfill/manifest.csv
 $C processor processor.backfill run --manifest /backfill/manifest.csv --day 2026-12-06   # one UTC day; repeat --day, or omit it for all days
 ```
 
-**Other archives (the Mac, grokbot):** copy each into its own directory under `/workspace/grt-import/<name>` with `rsync -a --ignore-existing --exclude heartbeat.json --exclude '.*'`. Never copy into `/workspace/grt-archive`. Then add `-v /workspace/grt-import:/import:ro` to `$C` and run these, in this order:
+(On the Linux box, add `-f docker-compose.linux.yml`, use `sudo` if needed, and put the backfill dir under `/workspace/grt-run`.)
+
+**Other archives (grokbot, the Linux box):** copy each into its own directory, e.g. `~/grt-import/<name>`, with `rsync -a --ignore-existing --exclude heartbeat.json --exclude '.*'`. **Never copy into `~/grt-archive`.** Then add `-v $HOME/grt-import:/import:ro` to `$C` and run, in this order:
 
 1. `ingest.static_refresh --archive /import/<name>`, once per archive.
-2. `processor.backfill manifest --archive /archive --archive /import/mac ...`
+2. `processor.backfill manifest --archive /archive --archive /import/<name> ...`
 
-## 7. Backups and restore
+## 8. Backups and restore
 
-`ops/backup-loop.sh` runs `ops/backup.sh` once a day after `GRT_BACKUP_AT` (default 04:30). If the box was asleep at that time, the backup runs shortly after it wakes up. Each run does three things:
+`ops/backup-loop.sh` (started by `ops/box-up.sh`) runs `ops/backup.sh` once a day after `GRT_BACKUP_AT` (default 04:30). If the Mac was asleep then, the backup runs within about 10 minutes of waking (the loop checks every 10 minutes). Each run:
 
-- writes `pg_dump -Fc` to `/workspace/grt-backups/db/grt-<UTC time>.dump` and keeps dumps for 14 days (`GRT_BACKUP_KEEP_DAYS`);
-- mirrors the archive into `/workspace/grt-backups/archive` with `rsync --ignore-existing`, so it never overwrites and never prunes;
-- if `GRT_BACKUP_REMOTE` is set, also pushes off the box.
+- writes `pg_dump -Fc` to `~/grt-backups/db/grt-<UTC time>.dump` and keeps 14 days (`GRT_BACKUP_KEEP_DAYS`);
+- mirrors the archive into `~/grt-backups/archive` with `rsync --ignore-existing` (never overwrites, never prunes; skips `heartbeat.json`);
+- if `GRT_BACKUP_REMOTE` is set (an `rsync` target such as `user@host:/path`), pushes there too.
 
-Backups on the same disk don't survive losing the disk, so copy them elsewhere now and then. For example, from the Mac: `rsync -a --ignore-existing box:/workspace/grt-backups/ ~/grt-backups/`.
-
-**Alternative without the loop:** set `GRT_BACKUP_LOOP=0` and use cron (`sudo apt-get install -y cron`, start it with `sudo cron`, then add `30 4 * * * cd /workspace/code/grt-deploy && ops/backup.sh >> /workspace/grt-run/backup.log 2>&1` with `crontab -e`). Without systemd, cron also has to be restarted after every box restart.
+Backups on the same disk don't survive losing the disk; the Linux box's own archive is the off-Mac copy of the recording. Run `ops/backup.sh` by hand any time.
 
 **Restore the database:**
 
 ```sh
-cd /workspace/code/grt-deploy && D="sudo docker compose -f docker-compose.prod.yml"
+cd ~/grt-deploy && D="docker compose -f docker-compose.prod.yml"
 $D stop poller processor static-refresh watchdog api
 $D exec -T timescale psql -U grt -d postgres -c "DROP DATABASE IF EXISTS grt_restore;" -c "CREATE DATABASE grt_restore;"
 $D exec -T timescale psql -U grt -d grt_restore -c "CREATE EXTENSION IF NOT EXISTS timescaledb;" -c "SELECT timescaledb_pre_restore();"
-$D exec -T timescale pg_restore -U grt -d grt_restore --no-owner < /workspace/grt-backups/db/grt-<stamp>.dump
+$D exec -T timescale pg_restore -U grt -d grt_restore --no-owner < ~/grt-backups/db/grt-<stamp>.dump
 $D exec -T timescale psql -U grt -d grt_restore -c "SELECT timescaledb_post_restore();"
 # Check row counts, set GRT_DB=grt_restore in .env, then:
 ops/box-up.sh
 ```
 
-**Restore the archive:** `rsync -a --ignore-existing /workspace/grt-backups/archive/ /workspace/grt-archive/`. This only adds files that are missing. If the database is lost entirely, the archive alone rebuilds it with §6.
+**Restore the archive:** `rsync -a --ignore-existing ~/grt-backups/archive/ ~/grt-archive/`. This only adds missing files. If the database is lost entirely, the archive alone rebuilds it (§7).
 
-## 8. Updates and rollback
+## 9. Updates and rollback
 
 **Update:**
 
 ```sh
-cd /workspace/code/grt-deploy && git pull && ops/box-up.sh
+cd ~/grt-deploy && git pull && ops/box-up.sh
+ops/build-web.sh                     # only when the page changed
 ```
 
-It rebuilds and restarts only what changed. A recorder restart leaves a gap of a few seconds. New migrations don't run on an existing database volume; apply them by hand:
+It rebuilds and restarts only what changed. New migrations don't run on an existing database volume; apply them by hand:
 
 ```sh
-sudo docker compose -f docker-compose.prod.yml exec -T timescale psql -U grt -d grt -v ON_ERROR_STOP=1 < db/migrations/<file>.sql
+docker compose -f docker-compose.prod.yml exec -T timescale psql -U grt -d grt -v ON_ERROR_STOP=1 < db/migrations/<file>.sql
 ```
 
 **Rollback:**
@@ -217,14 +250,50 @@ git checkout <good-sha>
 ops/box-up.sh && ops/smoke.sh
 ```
 
-- A rollback never touches the archive.
-- Migrations only go forward. To undo compression, run `SELECT remove_compression_policy('<table>');` and then `SELECT decompress_chunk(c, true) FROM show_chunks('<table>') c;`. For anything worse, restore a dump (§7).
-- **Back to the old recorder only:** `ops/box-down.sh`, confirm `pgrep -af recorder.recorder` is empty, then start `/workspace/grt-recorder/run.sh` the way it was started before. Never run both.
+- A rollback never touches the archive or launchd.
+- Migrations only go forward. To undo compression: `SELECT remove_compression_policy('<table>');` then `SELECT decompress_chunk(c, true) FROM show_chunks('<table>') c;`. For anything worse, restore a dump (§8).
+- **Take the Mac off the internet entirely:** `ops/box-down.sh --docker`. The launchd recorder keeps recording, exactly as before this deploy. To remove the deploy, also delete `~/grt-deploy`, `~/grt-deploy-state` and the Docker volumes (`docker compose -f docker-compose.prod.yml down -v` deletes the database; back it up first). Never delete `~/grt-archive`.
 
-## 9. Limitations (honest)
+### Fallback without Docker (native Homebrew; documented, not tested)
 
-- **Best-effort uptime.** When the box sleeps or restarts, the site is down, the recorder stops, and the archive has a gap. Nothing restarts the stack until someone runs `ops/box-up.sh`. The 6 Dec restart is an example: the old recorder's last cycle was 11:46 EST, and the stack's recorder took over at 18:04 EST.
-- **Quick-tunnel URLs change on every restart**, and trycloudflare is meant for testing, with no uptime guarantee. Use a named tunnel (§4) for anything you post publicly.
-- **Observed 6 Dec, 18:05 EST:** cloudflared got a quick-tunnel URL, but couldn't connect to Cloudflare's edge from this box. QUIC timed out, and HTTP/2 to the edge on port 7844 ended with `TLS handshake with edge error: EOF`. The edge address resolved to 198.18.0.1, so this VM's outbound network filter seems to block the tunnel. The public URL returned HTTP 530, while every local check through `http://127.0.0.1:8080` passed. The tunnel loop keeps retrying. If the block stays, the tunnel can't work from this box, whatever the configuration.
-- Backups sit on the same disk unless they are copied off (§7).
-- **Tests on this box:** never point `GRT_TEST_REDIS_URL` at the stack's Redis. The fixture flushes the database in the URL, and `test_processor_waits_out_an_idle_stream` always uses database 0, the live streams. Use a throwaway Redis instead: `sudo docker run -d --rm --network host --name grt-test-redis redis:7.4-alpine redis-server --port 6390 --bind 127.0.0.1` and `GRT_TEST_REDIS_URL=redis://127.0.0.1:6390/0`. `GRT_TEST_PG_DSN` may point at the stack's server (`dbname=postgres`), because each test creates and drops its own database.
+If Docker Desktop can't run, the same services run natively. All of it is free:
+
+```sh
+brew install redis caddy cloudflared
+brew tap timescale/tap && brew install timescaledb postgresql@16   # TimescaleDB's own tap; follow its post-install notes (timescaledb-tune, timescaledb_move.sh)
+brew services start redis && brew services start postgresql@16
+createuser -s grt && createdb -O grt grt
+for f in db/migrations/*.sql; do psql -d grt -v ON_ERROR_STOP=1 -f "$f"; done
+uv sync --locked
+set -a && . ./.env && set +a && export PGHOST=127.0.0.1 PGUSER=grt PGDATABASE=grt
+A=~/grt-archive R=redis://127.0.0.1:6379/0
+# one terminal (or tmux window) each; none of them writes the archive:
+uv run python -m ingest.poller --archive $A --redis-url $R --watch --since-ms "$GRT_POLLER_SINCE_MS"
+uv run python -m processor --redis-url $R --consumer prod
+uv run python -m ingest.static_refresh --archive $A --daily
+uv run python -m quality.watchdog --archive $A --every 60
+uv run python -m api --host 127.0.0.1 --port 8000
+GRT_BIND=127.0.0.1 GRT_API_UPSTREAM=127.0.0.1:8000 caddy run --config ops/caddy/Caddyfile   # serves /srv: edit the root line to ~/grt-deploy-state/web-dist
+cloudflared tunnel --url http://127.0.0.1:8080
+```
+
+The launchd recorder stays the only writer, as with Docker. `ops/box-*.sh` assume Docker, so in this mode start and stop things by hand.
+
+## 10. The Linux box: backup recorder
+
+The Linux box (Debian 13, no systemd, passwordless sudo, data on `/workspace`) keeps running the stack from `/workspace/code/grt-deploy`, **including its recorder**, so recording continues while the Mac sleeps. Its archive `/workspace/grt-archive` is separate from the Mac's.
+
+- **Networking:** the VM's bridge network drops container DNS and container-to-container TCP, so `ops/box-lib.sh` adds `docker-compose.linux.yml` (`network_mode: host`, everything on 127.0.0.1: Redis 6379, TimescaleDB 5432, API 8000, proxy 8080).
+- **Docker:** `docker.io` and `docker-compose` from Debian apt. Nothing starts dockerd at boot; `ops/box-up.sh` starts it with `--data-root /workspace/grt-docker` and uses `sudo -n docker` when needed.
+- **Commands:** the same `ops/box-up.sh` / `box-status.sh` / `box-down.sh [--docker]` / `smoke.sh`, with the Linux paths from the table at the top. Set `GRT_TUNNEL=off` there to stop the failing tunnel loop.
+- **Tunnel blocked (observed 6 Dec, 18:05 EST):** cloudflared got a quick-tunnel URL but couldn't reach Cloudflare's edge. QUIC timed out, HTTP/2 to port 7844 ended in `TLS handshake with edge error: EOF`, and the edge address resolved to 198.18.0.1. This VM's outbound filter blocks tunnels, whatever the configuration. Every local check through `http://127.0.0.1:8080` passed. That's why the Mac is the public host.
+- **Its archive into the Mac's database:** copy it to the Mac with `rsync -a --ignore-existing box:/workspace/grt-archive/ ~/grt-import/linux-box/` and backfill it (§7). Never into `~/grt-archive`.
+
+## 11. Limitations (honest)
+
+- **Awake-only.** When the Mac sleeps (lid closed, idle on battery, shutdown), the site and the Mac's recorder stop and the Mac archive has a gap; the Linux box keeps recording. Nothing restarts the tunnel until `ops/box-up.sh` runs. `caffeinate` only prevents idle sleep on AC power.
+- **Quick-tunnel URLs change on every restart**, and trycloudflare is for testing, with no uptime guarantee. Use a named tunnel (§5) for anything posted publicly.
+- **eduroam may block the tunnel** (§4). The scripts diagnose it; the fix is another network.
+- Backups sit on the same disk unless copied off (§8).
+- The Mac setup was written and tested on Linux with macOS command stand-ins (bash 3.2, fake `uname`/`docker`/`launchctl`/`pmset`/`cloudflared`); the first real run is on the Mac.
+- **Tests:** never point `GRT_TEST_REDIS_URL` at a stack's Redis. The fixture flushes the database in the URL, and `test_processor_waits_out_an_idle_stream` always uses database 0, the live streams. Use a throwaway Redis: `docker run -d --rm -p 127.0.0.1:6390:6379 --name grt-test-redis redis:7.4-alpine` and `GRT_TEST_REDIS_URL=redis://127.0.0.1:6390/0`. `GRT_TEST_PG_DSN` takes a keyword DSN such as `host=127.0.0.1 port=5490 user=t password=t dbname=t`; each test creates and drops its own database.
