@@ -12,4 +12,6 @@
 !quality/*.py
 !processor/
 !processor/*.py
+!api/
+!api/*.py
 **/__pycache__/

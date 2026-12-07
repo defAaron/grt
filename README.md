@@ -40,6 +40,7 @@ docker compose up -d             # Redis 7.4 + TimescaleDB 2.17 (pg16), bound to
 | [docs/plan.md](docs/plan.md) | Full build plan for 25 Nov to 24 Dec 2026 (source of truth) |
 | [docs/stages.md](docs/stages.md) | Build stages, deliverables, and which stages use the orchestration and branch tags |
 | [docs/architecture.md](docs/architecture.md) | Components, data flow, storage |
+| [docs/deploy.md](docs/deploy.md) | Stage 5a runbook: the Mac as public host (awake-only) behind a Cloudflare Tunnel, the Linux box as backup recorder, restart, backups, verification, rollback |
 | [docs/data-sources.md](docs/data-sources.md) | Feed URLs, update cadence, schema notes, licences |
 | [docs/orchestration.md](docs/orchestration.md) | Definition of the orchestration tag (subagent delegation rules) |
 | [docs/branching.md](docs/branching.md) | Definition of the branch tag (parallel branches, spikes, merge gates) |

@@ -1,0 +1,41 @@
+# Linux box override (ops/box-up.sh adds it on Linux): host networking, everything bound to
+# 127.0.0.1. Docker's bridge network doesn't work on that VM (container DNS and
+# container-to-container TCP time out), and host networking lets the recorder use the host's
+# DNS. Needs Docker Compose >= 2.24 for !reset.
+x-host-pg: &host-pg
+  PGHOST: 127.0.0.1
+
+services:
+  redis:
+    network_mode: host
+    command: ["redis-server", "--appendonly", "yes", "--bind", "127.0.0.1", "--port", "6379"]
+  timescale:
+    network_mode: host
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+  recorder:
+    network_mode: host
+  poller:
+    network_mode: host
+    command: [ingest.poller, --archive, /archive, --redis-url, redis://127.0.0.1:6379/0, --watch,
+              --since-ms, "${GRT_POLLER_SINCE_MS:-0}"]
+  processor:
+    network_mode: host
+    command: [processor, --redis-url, redis://127.0.0.1:6379/0, --consumer, prod]
+    environment: *host-pg
+  static-refresh:
+    network_mode: host
+    environment: *host-pg
+  watchdog:
+    network_mode: host
+    environment: *host-pg
+  api:
+    network_mode: host
+    command: [api, --host, 127.0.0.1, --port, "8000"]
+    environment: *host-pg
+  proxy:
+    network_mode: host
+    ports: !reset []
+    environment:
+      GRT_LISTEN_PORT: ${GRT_HTTP_PORT:-8080}
+      GRT_BIND: 127.0.0.1
+      GRT_API_UPSTREAM: 127.0.0.1:8000

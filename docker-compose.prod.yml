@@ -1,0 +1,182 @@
+# Stage 5a production stack (docs/deploy.md). Standalone: don't combine it with
+# docker-compose.yml or docker-compose.ingest.yml. Start it with the ops scripts, which pick the
+# right files for the host:
+#
+#   ops/box-up.sh        # macOS (Docker Desktop) or the Linux box; also starts the tunnel
+#
+# Hosts:
+#   macOS (public host): this file alone, normal bridge networking. Only the proxy is published,
+#     on 127.0.0.1:${GRT_HTTP_PORT:-8080}; Redis, TimescaleDB and the API have no host ports.
+#   Linux box (backup recorder): this file + docker-compose.linux.yml (host networking; the VM's
+#     bridge network drops container DNS and TCP), every service bound to 127.0.0.1.
+#
+# The recorder is in the `recorder` profile: it runs only when the ops scripts set
+# GRT_RUN_RECORDER=1 (the Linux default). On the Mac the launchd agent `local.grt.recorder`
+# writes ~/grt-archive, and this stack only reads it. Exactly one recorder may write an archive.
+#
+# Secrets and config come only from the host environment or the gitignored .env next to this
+# file (template: .env.example). Nothing listens on a public interface; cloudflared connects
+# out to Cloudflare.
+#
+# Project name: grt-prod by default, so this stack's containers and volumes (grt-prod_*) never
+# share the dev stack's (docker-compose.yml is project `grt`: grt_timescale-data, grt_redis-data).
+# The ops scripts set COMPOSE_PROJECT_NAME, which wins over this key: grt-prod on macOS, and
+# `grt` on the Linux box, whose prod stack has used project `grt` since 6 Dec and must keep
+# reattaching to its volumes. Override with GRT_COMPOSE_PROJECT.
+name: ${GRT_COMPOSE_PROJECT:-grt-prod}
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "20m", max-file: "5"}
+
+x-pg-env: &pg-env
+  PGHOST: timescale
+  PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+  PGDATABASE: ${GRT_DB:-${POSTGRES_DB:?Set POSTGRES_DB in .env}}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+x-worker: &worker
+  build:
+    context: .
+    dockerfile: Dockerfile.ingest
+  image: grt-ingest:latest
+  restart: unless-stopped
+  logging: *logging
+  volumes:
+    # Read-only: the poller keeps its cursors in Redis, not in the archive.
+    - ${GRT_ARCHIVE_DIR:?Set GRT_ARCHIVE_DIR (the ops scripts set it per host)}:/archive:ro
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    logging: *logging
+
+  timescale:
+    image: timescale/timescaledb:2.17.2-pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+    volumes:
+      - timescale-data:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    shm_size: 256mb
+    healthcheck:
+      # TCP, not the socket: the first-start init server (migrations) listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  # Optional writer of the raw archive (append-only; recorder/README.md), profile `recorder`.
+  # Runs as the host user so new files keep the archive's owner. ops/box-up.sh refuses to start
+  # it while any other recorder (launchd agent, /workspace/grt-recorder/run.sh) is running.
+  recorder:
+    <<: *worker
+    profiles: [recorder]
+    command: [recorder.recorder, --archive, /archive]
+    user: "${GRT_UID:-1000}:${GRT_GID:-1000}"
+    volumes:
+      - ${GRT_ARCHIVE_DIR:?Set GRT_ARCHIVE_DIR (the ops scripts set it per host)}:/archive
+    environment:
+      GRT_HEALTHCHECK_URL: ${GRT_HEALTHCHECK_URL:-}
+    stop_grace_period: 30s
+    healthcheck:
+      # Unhealthy when heartbeat.json is older than the watchdog's 120 s limit, or when the last
+      # cycle fetched nothing (the recorder writes a heartbeat even when every fetch fails).
+      test: ["CMD", "/app/.venv/bin/python", "-c",
+             "import json,sys,time; b=json.load(open('/archive/heartbeat.json')); sys.exit(time.time()-b['unix_ms']/1000 > 120 or b['ok'] == 0)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  poller:
+    <<: *worker
+    command: [ingest.poller, --archive, /archive, --redis-url, redis://redis:6379/0,
+              --watch, --since-ms, "${GRT_POLLER_SINCE_MS:-0}"]
+    depends_on:
+      redis: {condition: service_healthy}
+
+  processor:
+    <<: *worker
+    command: [processor, --redis-url, redis://redis:6379/0, --consumer, prod]
+    environment: *pg-env
+    depends_on:
+      redis: {condition: service_healthy}
+      timescale: {condition: service_healthy}
+
+  static-refresh:
+    <<: *worker
+    command: [ingest.static_refresh, --archive, /archive, --daily]
+    environment: *pg-env
+    depends_on:
+      timescale: {condition: service_healthy}
+
+  # Pages GRT_ALERT_WEBHOOK on static expiry (7 days before the bus window ends), stale feeds,
+  # a stale recorder heartbeat (whoever writes /archive/heartbeat.json) and missing vehicles.
+  # Without a webhook it logs "GRT_ALERT_WEBHOOK is not set; alerts are only logged".
+  watchdog:
+    <<: *worker
+    command: [quality.watchdog, --archive, /archive, --every, "60"]
+    environment:
+      <<: *pg-env
+      GRT_ALERT_WEBHOOK: ${GRT_ALERT_WEBHOOK:-}
+    depends_on:
+      timescale: {condition: service_healthy}
+
+  api:
+    <<: *worker
+    command: [api, --host, 0.0.0.0, --port, "8000"]
+    volumes: []
+    environment: *pg-env
+    depends_on:
+      timescale: {condition: service_healthy}
+    healthcheck:
+      # /health answers 503 only when the database is down; stale feeds still answer 200.
+      test: ["CMD", "/app/.venv/bin/python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # Local HTTP proxy for the tunnel: / = web build (UW page), /api/* = API.
+  proxy:
+    image: caddy:2.8-alpine
+    ports:
+      - "127.0.0.1:${GRT_HTTP_PORT:-8080}:8080"
+    environment:
+      GRT_LISTEN_PORT: "8080"
+      GRT_BIND: 0.0.0.0
+      GRT_API_UPSTREAM: api:8000
+    volumes:
+      - ./ops/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${GRT_WEB_DIST:?Set GRT_WEB_DIST (ops/build-web.sh)}:/srv:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  redis-data:
+  timescale-data:
+  caddy-data:
+  caddy-config:

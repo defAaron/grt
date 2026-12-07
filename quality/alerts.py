@@ -23,10 +23,11 @@ class Alert:
     details: dict = field(default_factory=dict, compare=False, hash=False)
 
 
-def post(url: str | None, payload: dict, timeout: float = 10.0) -> None:
+def post(url: str | None, payload: dict, timeout: float = 10.0) -> bool:
+    """Log the payload and POST it to `url`. True only if the webhook accepted it."""
     print(json.dumps(payload, default=str), flush=True)
     if not url:
-        return
+        return False
     body = json.dumps(payload, default=str).encode()
     request = urllib.request.Request(url, body, {"Content-Type": "application/json"}, method="POST")
     try:
@@ -34,6 +35,8 @@ def post(url: str | None, payload: dict, timeout: float = 10.0) -> None:
             response.read()
     except OSError as exc:  # a failed page must not stop the watchdog
         print(f"webhook post failed: {exc}", file=sys.stderr, flush=True)
+        return False
+    return True
 
 
 class Pager:
