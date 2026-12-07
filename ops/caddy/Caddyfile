@@ -1,17 +1,18 @@
 # Local reverse proxy in front of the Cloudflare Tunnel (docker-compose.prod.yml, service `proxy`).
-# Plain HTTP on 127.0.0.1 only (host network): Cloudflare terminates TLS.
+# Plain HTTP; Cloudflare terminates TLS. Bridge network (macOS): listens on 0.0.0.0:8080 inside the
+# container and is published on 127.0.0.1 only. Host network (Linux override): binds 127.0.0.1.
 {
 	auto_https off
 	admin localhost:2019
 }
 
-http://:{$GRT_HTTP_PORT:8080} {
-	bind 127.0.0.1
+http://:{$GRT_LISTEN_PORT:8080} {
+	bind {$GRT_BIND:127.0.0.1}
 	encode zstd gzip
 
 	# The web build calls the API at /api (web/src/api.ts); the API itself serves at /.
 	handle_path /api/* {
-		reverse_proxy 127.0.0.1:8000
+		reverse_proxy {$GRT_API_UPSTREAM:api:8000}
 	}
 
 	# The UW "Is my bus late?" page at /, the live map at /map (single-page app fallback).
