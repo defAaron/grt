@@ -25,6 +25,8 @@ if [[ $OS == Darwin ]]; then
   BACKUP_DIR=${GRT_BACKUP_DIR:-$HOME/grt-backups}
   # The launchd agent local.grt.recorder writes ~/grt-archive; the stack only reads it.
   RUN_RECORDER=${GRT_RUN_RECORDER:-0}
+  # Not `grt`: that is the dev stack's project (docker-compose.yml), whose volumes hold the dev DB.
+  PROJECT=${GRT_COMPOSE_PROJECT:-grt-prod}
   COMPOSE_FILES=(-f "$REPO/docker-compose.prod.yml")
 else
   STATE=${GRT_STATE_DIR:-/workspace/grt-run}
@@ -35,6 +37,9 @@ else
   BACKUP_DIR=${GRT_BACKUP_DIR:-/workspace/grt-backups}
   RUN_RECORDER=${GRT_RUN_RECORDER:-1}
   DOCKER_ROOT=${GRT_DOCKER_ROOT:-/workspace/grt-docker} # images and volumes (the DB) on /workspace
+  # The box's prod stack has run as project `grt` since 6 Dec (volumes grt_timescale-data, ...);
+  # keep that name so restarts reattach to the same volumes.
+  PROJECT=${GRT_COMPOSE_PROJECT:-${COMPOSE_PROJECT_NAME:-grt}}
   COMPOSE_FILES=(-f "$REPO/docker-compose.prod.yml" -f "$REPO/docker-compose.linux.yml")
 fi
 HTTP_PORT=${GRT_HTTP_PORT:-8080}
@@ -48,12 +53,30 @@ GRT_GID=$(id -g)
 GRT_ARCHIVE_DIR=$ARCHIVE
 GRT_WEB_DIST=$WEB_DIST
 export GRT_UID GRT_GID GRT_ARCHIVE_DIR GRT_WEB_DIST
+# Compose project: decides container and volume names (<project>_timescale-data, ...). The env
+# var beats the `name:` key in docker-compose.prod.yml.
+COMPOSE_PROJECT_NAME=$PROJECT
+export COMPOSE_PROJECT_NAME
+if [[ $OS == Darwin && $PROJECT == grt ]]; then
+  echo "Refusing compose project 'grt' on macOS: that is the dev stack (docker-compose.yml) and its" >&2
+  echo "volumes hold the dev database. Unset GRT_COMPOSE_PROJECT (default grt-prod)." >&2
+  exit 1
+fi
 if [[ $RUN_RECORDER == 1 ]]; then export COMPOSE_PROFILES=recorder; else unset COMPOSE_PROFILES; fi
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
 # docker without sudo when this user may use it (always on macOS); otherwise passwordless sudo.
-if docker info >/dev/null 2>&1 || [[ $OS == Darwin ]]; then DOCKER=(docker); else DOCKER=(sudo -n docker); fi
+# sudo resets the environment (env_reset), so pass through what compose reads: without this the
+# project name and the recorder profile would be lost and the Linux box would get new volumes.
+SUDO_KEEP=COMPOSE_PROJECT_NAME,COMPOSE_PROFILES,GRT_COMPOSE_PROJECT,GRT_UID,GRT_GID,GRT_ARCHIVE_DIR
+SUDO_KEEP=$SUDO_KEEP,GRT_WEB_DIST,GRT_HTTP_PORT,GRT_POLLER_SINCE_MS,GRT_DB,GRT_ALERT_WEBHOOK
+SUDO_KEEP=$SUDO_KEEP,GRT_HEALTHCHECK_URL,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,PGPASSWORD
+if docker info >/dev/null 2>&1 || [[ $OS == Darwin ]]; then
+  DOCKER=(docker)
+else
+  DOCKER=(sudo -n "--preserve-env=$SUDO_KEEP" docker)
+fi
 COMPOSE=("${DOCKER[@]}" compose "${COMPOSE_FILES[@]}")
 
 dockerd_up() { "${DOCKER[@]}" info >/dev/null 2>&1; }
@@ -147,6 +170,18 @@ heartbeat_age() {
 
 heartbeat_ok_count() {
   python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("ok", 0))' "$ARCHIVE/heartbeat.json" 2>/dev/null || echo "?"
+}
+
+volume_exists() { "${DOCKER[@]}" volume inspect "$1" >/dev/null 2>&1; }
+
+# Can the configured user log in to the configured database with POSTGRES_PASSWORD, the way the
+# other containers do? The image trusts the socket and 127.0.0.1, so connect to the container's
+# own network address, where pg_hba asks for the password (bridge networking, i.e. macOS).
+db_login_ok() {
+  # shellcheck disable=SC2016  # expanded inside the container
+  PGPASSWORD=$POSTGRES_PASSWORD "${COMPOSE[@]}" exec -T -e PGPASSWORD timescale sh -c \
+    'psql -h "$(hostname -i | cut -d" " -f1)" -U "$1" -d "$2" -tAc "SELECT 1"' sh \
+    "$POSTGRES_USER" "${GRT_DB:-$POSTGRES_DB}" >/dev/null 2>&1
 }
 
 now_ms() { python3 -c 'import time; print(int(time.time()*1000))'; }

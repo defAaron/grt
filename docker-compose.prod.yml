@@ -17,7 +17,13 @@
 # Secrets and config come only from the host environment or the gitignored .env next to this
 # file (template: .env.example). Nothing listens on a public interface; cloudflared connects
 # out to Cloudflare.
-name: grt
+#
+# Project name: grt-prod by default, so this stack's containers and volumes (grt-prod_*) never
+# share the dev stack's (docker-compose.yml is project `grt`: grt_timescale-data, grt_redis-data).
+# The ops scripts set COMPOSE_PROJECT_NAME, which wins over this key: grt-prod on macOS, and
+# `grt` on the Linux box, whose prod stack has used project `grt` since 6 Dec and must keep
+# reattaching to its volumes. Override with GRT_COMPOSE_PROJECT.
+name: ${GRT_COMPOSE_PROJECT:-grt-prod}
 
 x-logging: &logging
   driver: json-file

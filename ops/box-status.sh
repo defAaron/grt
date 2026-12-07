@@ -4,7 +4,7 @@ set -uo pipefail
 # shellcheck source=ops/box-lib.sh
 source "$(dirname "$0")/box-lib.sh"
 
-echo "host: $OS ($(uname -m)); repo $REPO; state $RUN_DIR"
+echo "host: $OS ($(uname -m)); repo $REPO; state $RUN_DIR; compose project $COMPOSE_PROJECT_NAME"
 if dockerd_up; then
   echo "docker: running"
   "${COMPOSE[@]}" --profile recorder ps --format 'table {{.Service}}\t{{.Status}}'
