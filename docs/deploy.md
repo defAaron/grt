@@ -13,7 +13,7 @@ Everything is free: no VPS, no card, no paid service, no sign-up for the default
 
 | File | What it does |
 | --- | --- |
-| `ops/init-env.sh` | Write `.env` from `.env.example` with a generated password and the host's defaults (once; never overwrites) |
+| `ops/init-env.sh` | Write `.env` from `.env.example` with a generated password and the host's defaults. Safe to re-run: an existing `.env` is kept, and only missing keys are appended |
 | `ops/build-web.sh [ref]` | Build the UW page (default: `origin/feat/uw-page`) into `GRT_WEB_DIST` with `npm ci && npm run build` |
 | `ops/box-up.sh` | Start or restart everything: Docker, the stack, the tunnel loop, the backup loop, optional `caffeinate`. Idempotent. |
 | `ops/box-down.sh` | Stop the tunnel, backup loop, `caffeinate` and containers. Data is kept. `--docker` also quits Docker Desktop (or stops dockerd on Linux). Never touches launchd. |
@@ -40,6 +40,37 @@ Paths outside the repo:
 | Docker data (images, DB volume) | Docker Desktop's VM disk | `/workspace/grt-docker` |
 
 Don't run the deploy from your working checkout (`~/Desktop/coding/grt`): the deploy uses its own clone, `~/grt-deploy`, so `git pull` there never touches your own work.
+
+## Compose project and volumes: never the dev stack's
+
+Docker names containers and volumes after the compose project: `<project>-<service>-1` and `<project>_timescale-data`, `<project>_redis-data`, `<project>_caddy-data`, `<project>_caddy-config`. The dev stack (`docker-compose.yml`) is project **`grt`**, so on the Mac `grt_timescale-data` and `grt_redis-data` are **the dev database and dev Redis**.
+
+| Host | Project | Database volume | Why |
+| --- | --- | --- | --- |
+| Mac | **`grt-prod`** | `grt-prod_timescale-data` | Separate from the dev stack's `grt_*` volumes |
+| Linux box | **`grt`** | `grt_timescale-data` | The box's prod stack has used project `grt` since 6 Dec; keeping the name reattaches to its existing volumes |
+
+How it resolves:
+
+- `docker-compose.prod.yml` has `name: ${GRT_COMPOSE_PROJECT:-grt-prod}`.
+- `ops/box-lib.sh` always exports `COMPOSE_PROJECT_NAME`, which beats the `name:` key: `GRT_COMPOSE_PROJECT` or `grt-prod` on macOS, and `GRT_COMPOSE_PROJECT` or `grt` on Linux. On macOS it refuses the name `grt`.
+- On Linux, `sudo` resets the environment, so the scripts pass `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES` and the other compose variables through explicitly (`sudo --preserve-env=...`).
+- `ops/box-status.sh` and `ops/box-up.sh` print the project in use.
+
+**Typing `docker compose` by hand:** on the Mac, `docker compose -f docker-compose.prod.yml ...` from `~/grt-deploy` resolves to `grt-prod` on its own. On the Linux box, make sure `.env` has `GRT_COMPOSE_PROJECT=grt` (`ops/init-env.sh` appends it if missing), or add `-p grt`. Otherwise a hand-typed command lands in an empty `grt-prod` project.
+
+**Wrong-password guard (Mac):** if `grt-prod_timescale-data` already exists, `ops/box-up.sh` first starts only TimescaleDB and logs in the way the workers do, with `.env`'s `POSTGRES_USER`/`POSTGRES_PASSWORD`. If the login fails, it stops TimescaleDB and exits with a message instead of letting the workers crash-loop. Fix `.env`; never fix it by deleting the volume. (On the Linux box everything connects over 127.0.0.1, which the Postgres image trusts, so a password mismatch can't happen there.)
+
+> **Never run `docker compose down -v`** (or `docker volume rm`) on either host. `-v` deletes the named volumes: the deploy's database, or, with the wrong project, the dev database. `ops/box-down.sh` only stops containers and keeps every volume.
+
+**One-off cleanup on the Mac after the 6 Dec mix-up.** Before this fix the prod stack ran as project `grt` and attached to the dev volumes. Postgres rejected the prod password, so nothing was written to the dev database. The prod Redis did run on the dev Redis volume, so dev Redis may hold the prod poller's stream keys. The run left stopped prod containers in project `grt`, and the dev stack's `redis`/`timescale` containers were probably recreated with the prod settings. Remove only the leftover prod containers; no volumes are touched:
+
+```sh
+docker rm grt-poller-1 grt-processor-1 grt-static-refresh-1 grt-watchdog-1 grt-api-1 grt-proxy-1 2>/dev/null
+cd ~/Desktop/coding/grt && docker compose up -d   # only if you use the dev stack: recreates its redis/timescale on the dev volumes
+```
+
+`grt_caddy-data` and `grt_caddy-config`, if that run created them, hold only Caddy's own state and can stay.
 
 ## Exactly one recorder per archive
 
@@ -105,11 +136,11 @@ ops/box-down.sh     # stop (DB volume and archive kept); --docker also quits Doc
 
 `ops/box-up.sh` does these steps in order:
 
-1. Checks `.env` (else: run `ops/init-env.sh`).
+1. Checks `.env` (else: run `ops/init-env.sh`) and prints the compose project (`grt-prod` on the Mac).
 2. Starts Docker Desktop if needed (`open -a Docker`, waits up to 3 minutes for `docker info`).
 3. Recorder check (above).
 4. Checks the web build exists (else: run `ops/build-web.sh`).
-5. Runs `docker compose -f docker-compose.prod.yml up -d --build --remove-orphans`.
+5. If the database volume already exists, checks that it accepts `.env`'s login (above), then runs `docker compose -f docker-compose.prod.yml up -d --build --remove-orphans`.
 6. Starts the tunnel loop and the backup loop in the background (they survive closing the terminal), and `caffeinate` if enabled and on AC power.
 7. Waits up to 90 s for the tunnel's first result, then prints the status.
 
@@ -252,7 +283,7 @@ ops/box-up.sh && ops/smoke.sh
 
 - A rollback never touches the archive or launchd.
 - Migrations only go forward. To undo compression: `SELECT remove_compression_policy('<table>');` then `SELECT decompress_chunk(c, true) FROM show_chunks('<table>') c;`. For anything worse, restore a dump (§8).
-- **Take the Mac off the internet entirely:** `ops/box-down.sh --docker`. The launchd recorder keeps recording, exactly as before this deploy. To remove the deploy, also delete `~/grt-deploy`, `~/grt-deploy-state` and the Docker volumes (`docker compose -f docker-compose.prod.yml down -v` deletes the database; back it up first). Never delete `~/grt-archive`.
+- **Take the Mac off the internet entirely:** `ops/box-down.sh --docker`. The launchd recorder keeps recording, exactly as before this deploy. To remove the deploy, also delete `~/grt-deploy`, `~/grt-deploy-state` and, only after a backup (§8) and after checking the name says `grt-prod`, the deploy's volumes: `docker volume rm grt-prod_timescale-data grt-prod_redis-data grt-prod_caddy-data grt-prod_caddy-config`. Never `docker compose down -v`, never a `grt_*` volume on the Mac (dev), and never delete `~/grt-archive`.
 
 ### Fallback without Docker (native Homebrew; documented, not tested)
 
@@ -285,6 +316,7 @@ The Linux box (Debian 13, no systemd, passwordless sudo, data on `/workspace`) k
 
 - **Networking:** the VM's bridge network drops container DNS and container-to-container TCP, so `ops/box-lib.sh` adds `docker-compose.linux.yml` (`network_mode: host`, everything on 127.0.0.1: Redis 6379, TimescaleDB 5432, API 8000, proxy 8080).
 - **Docker:** `docker.io` and `docker-compose` from Debian apt. Nothing starts dockerd at boot; `ops/box-up.sh` starts it with `--data-root /workspace/grt-docker` and uses `sudo -n docker` when needed.
+- **Compose project `grt`** (volumes `grt_timescale-data`, `grt_redis-data`, ...), kept from 6 Dec; see "Compose project and volumes".
 - **Commands:** the same `ops/box-up.sh` / `box-status.sh` / `box-down.sh [--docker]` / `smoke.sh`, with the Linux paths from the table at the top. Set `GRT_TUNNEL=off` there to stop the failing tunnel loop.
 - **Tunnel blocked (observed 6 Dec, 18:05 EST):** cloudflared got a quick-tunnel URL but couldn't reach Cloudflare's edge. QUIC timed out, HTTP/2 to port 7844 ended in `TLS handshake with edge error: EOF`, and the edge address resolved to 198.18.0.1. This VM's outbound filter blocks tunnels, whatever the configuration. Every local check through `http://127.0.0.1:8080` passed. That's why the Mac is the public host.
 - **Its archive into the Mac's database:** copy it to the Mac with `rsync -a --ignore-existing box:/workspace/grt-archive/ ~/grt-import/linux-box/` and backfill it (§7). Never into `~/grt-archive`.
