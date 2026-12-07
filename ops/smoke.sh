@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Post-start checks (docs/deploy.md §5). Run on the box from the repo checkout:
+# Post-start checks (docs/deploy.md). Run on the stack's host (macOS or Linux) from the checkout:
 #   ops/smoke.sh                                   # base URL: the quick-tunnel URL file
 #   ops/smoke.sh https://<words>.trycloudflare.com # or any base URL (named tunnel, or
 #                                                  # http://127.0.0.1:8080 for local only)
@@ -12,16 +12,17 @@ source "$(dirname "$0")/box-lib.sh"
 base=${1:-$(cat "$URL_FILE" 2>/dev/null || true)}
 [[ -n $base ]] || { echo "usage: ops/smoke.sh <base-url> [--test-alert]" >&2; exit 2; }
 base=${base%/}
-extra=()
-[[ ${2:-} == --test-alert ]] && extra=(--test-alert)
+test_alert=""
+[[ ${2:-} == --test-alert ]] && test_alert=--test-alert
 fail=0
 
 echo "== containers"
 "${COMPOSE[@]}" ps --format 'table {{.Service}}\t{{.Status}}' || fail=1
 
-echo "== heartbeat and static schedule end dates${extra:+, test alert}"
+echo "== heartbeat and static schedule end dates${test_alert:+, test alert}"
 # The watchdog container has the archive (read-only), the database and GRT_ALERT_WEBHOOK.
-"${COMPOSE[@]}" exec -T watchdog /app/.venv/bin/python -m quality.status --archive /archive "${extra[@]}" || fail=1
+# shellcheck disable=SC2086  # $test_alert is empty or one word (bash 3.2 has no safe empty arrays)
+"${COMPOSE[@]}" exec -T watchdog /app/.venv/bin/python -m quality.status --archive /archive $test_alert || fail=1
 
 echo "== $base/api/health"
 health=$(curl -fsS --max-time 20 "$base/api/health") || fail=1

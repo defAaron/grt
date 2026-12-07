@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Daily backup on the box (docs/deploy.md §7). Normally run by ops/backup-loop.sh; by hand:
+# Daily backup on the stack's host, macOS or Linux (docs/deploy.md). Normally run by ops/backup-loop.sh; by hand:
 #   ops/backup.sh
 #
 # 1. Database: pg_dump (custom format) from the timescale container to
@@ -13,7 +13,7 @@ set -euo pipefail
 # shellcheck source=ops/box-lib.sh
 source "$(dirname "$0")/box-lib.sh"
 
-backups=${GRT_BACKUP_DIR:-/workspace/grt-backups}
+backups=$BACKUP_DIR   # macOS ~/grt-backups, Linux /workspace/grt-backups (GRT_BACKUP_DIR)
 keep_days=${GRT_BACKUP_KEEP_DAYS:-14}
 db=${GRT_DB:-${POSTGRES_DB:?Set POSTGRES_DB in .env}}
 user=${POSTGRES_USER:?Set POSTGRES_USER in .env}
