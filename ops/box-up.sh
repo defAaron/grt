@@ -11,6 +11,7 @@ set -euo pipefail
 source "$(dirname "$0")/box-lib.sh"
 
 : "${POSTGRES_PASSWORD:?Create .env first: ops/init-env.sh (docs/deploy.md)}"
+: "${POSTGRES_USER:?Set POSTGRES_USER in .env}" "${POSTGRES_DB:?Set POSTGRES_DB in .env}"
 if [[ -z ${GRT_POLLER_SINCE_MS:-} ]]; then
   log "GRT_POLLER_SINCE_MS is empty: the poller would stream the whole archive. Run ops/init-env.sh or set it to $(now_ms)."
   exit 1
@@ -51,6 +52,36 @@ fi
 # 4. The stack. Containers come back with their volumes; the archive is never written here
 #    unless the recorder profile is on.
 mkdir -p "$ARCHIVE"
+log "compose project: $COMPOSE_PROJECT_NAME (database volume ${COMPOSE_PROJECT_NAME}_timescale-data)"
+
+# An existing database volume must accept .env's password. If it doesn't, it belongs to another
+# stack or an older .env: stop here instead of letting the workers crash-loop on it. Only with
+# bridge networking (macOS): on the Linux box everything connects over 127.0.0.1, which the
+# image trusts, so the password is never checked there.
+db_volume="${COMPOSE_PROJECT_NAME}_timescale-data"
+if [[ $OS == Darwin ]] && volume_exists "$db_volume"; then
+  "${COMPOSE[@]}" up -d timescale
+  ready=0
+  for _ in $(seq 60); do
+    if "${COMPOSE[@]}" exec -T timescale pg_isready -q -h 127.0.0.1 2>/dev/null; then ready=1; break; fi
+    sleep 2
+  done
+  if ((!ready)); then
+    log "TimescaleDB (volume $db_volume) did not become ready within 2 minutes; see: ${COMPOSE[*]} logs timescale"
+    exit 1
+  fi
+  if ! db_login_ok; then
+    "${COMPOSE[@]}" stop timescale >/dev/null 2>&1 || true
+    log "STOPPING: the existing database volume $db_volume rejects user '${POSTGRES_USER}' with the"
+    log "POSTGRES_PASSWORD in .env (or has no database '${GRT_DB:-$POSTGRES_DB}')."
+    log "Most likely the volume belongs to another stack (e.g. the dev stack) or was created with an"
+    log "older .env. Nothing was changed. Put the password that created this volume back in .env, or"
+    log "use another project name (GRT_COMPOSE_PROJECT in .env). Do NOT delete the volume to 'fix' it"
+    log "(no 'docker compose down -v'): it holds the database."
+    exit 1
+  fi
+  log "database volume $db_volume accepts the configured login"
+fi
 "${COMPOSE[@]}" up -d --build --remove-orphans
 log "stack up; local proxy on http://127.0.0.1:$HTTP_PORT"
 
