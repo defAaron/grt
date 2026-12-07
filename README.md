@@ -14,6 +14,16 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 
 **Status:** Stage 0 is live: the raw recorder has run 24/7 since 25 Nov 2026 (see [recorder/README.md](recorder/README.md)). Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core: processor, backfill from 25 Nov, static expiry alert) and Stage 3 (tests, CI gating `main`, watchdog) closed on 30 Nov. Stage 4 (API, map, observability) is next.
 
+## Try it
+
+The "Is my bus late?" page for UW (ION 301 at UW Station and the campus bus stops) is at **`<URL>`**. Add `/map` to the URL for the live map.
+
+- The link is a Cloudflare quick-tunnel URL (`https://<words>.trycloudflare.com`). **It changes every time the tunnel restarts**, so an old link can stop working. The current one is posted here and on the launch post.
+- The site runs on Aaron's Mac and **is only up while the Mac is awake**. If the page doesn't load, the Mac is probably asleep. The raw feed keeps being recorded on a backup machine either way.
+- This is an unofficial student project, not affiliated with or endorsed by Grand River Transit or the Region of Waterloo. Delays are estimates computed from GRT's public GTFS feeds, so check official sources before you travel.
+
+Launch steps: [docs/launch.md](docs/launch.md).
+
 ## Develop
 
 Install [uv](https://docs.astral.sh/uv/) to run the CLI and tests. Docker is optional for Stage 1.
