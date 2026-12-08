@@ -531,6 +531,8 @@ Hosts: Aaron's MacBook is the public host, and Aaron's Linux box runs the same s
 
 Train a mean-delay baseline over (route, stop, time-of-day bucket, weekday/weekend) on a time-held-out split, never a random one. Compare it against GRT's own prediction. Report MAE, median AE, and late/early tables at 3 and 5 minutes, sliced by ION 301 and the UW routes. Write a model card covering the dates, sample size, coverage, and holiday skew. **v0 (Mon 7 Dec)** uses the roughly 12 days recorded so far and is marked *preliminary*; keep it off the resume. The Stage 5c harness (Fri 18 – Mon 21 Dec) scores it at the same lead time as GRT and the tree. **Final (Wed 23 Dec)** retrains on earlier archive days and is scored on the same held-out arrivals as the tree and GRT; the model card is written on Thu 24 Dec and marked *preliminary*. The January in-term re-evaluation (Stage 5c) re-scores it.
 
+**Tue 8 Dec progress.** The v0 code landed a day late on `feat/s5b-baseline-v0`: `model/baseline.py` and the `grt-baseline` CLI. The CLI reads an explicit `--csv` export of `arrival_delays` or an explicit `--dsn`, opened read-only. There is no default source. Synthetic unit tests are in `tests/test_baseline.py`, and the template card is [model-card-baseline-v0.md](model-card-baseline-v0.md). No numbers have been computed yet. The card stays all placeholders until it is run on an export or a restored backup, not the live DB.
+
 ## Stage 5c: Gradient-boosted tree (harness Fri 18 – Mon 21 Dec; benchmark Wed 23 Dec; card Thu 24 Dec) `[orchestration]` `[branch]`
 
 **Task**
