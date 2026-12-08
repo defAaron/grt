@@ -2,7 +2,7 @@
 
 This recorder fetches the 5 GRT GTFS-rt feeds every 15 s and both static zips every 6 h. It writes the raw bytes to an immutable archive and doesn't parse anything. It uses only the standard library, so there are no dependencies to break.
 
-**Where it runs:** the primary 24/7 recorder is on **grokbot**, the always-on box, at `/workspace/grt-archive`. The macOS LaunchAgent described below is the backup. Copy grokbot's archive to the Mac or host before the Stage 2 backfill.
+**Where it runs:** once the Stage 5a host is live, its recorder is the primary archive. Until then, **grokbot** (`/workspace/grt-archive`) and the macOS LaunchAgent described below are best-effort backups. Both can sleep, and grokbot's archive has gaps (for example 7:59 PM–12:48 AM Toronto time on 5–6 Dec). Copy grokbot's archive to the Mac or host before the Stage 2 backfill.
 
 ## Archive layout
 

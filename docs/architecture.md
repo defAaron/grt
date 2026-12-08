@@ -15,7 +15,7 @@ GRT GTFS-rt (poll ~30s) + GTFS static (refresh daily) + ECCC citypage
                  +--------------------+--------------------+
                  v                    v                    v
          Data-quality             FastAPI              Nightly trainer
-         watchdog + alerts        (live + predict)     (baseline; GBT stretch)
+         watchdog + alerts        (live + predict)     (baseline and GBT)
                  |                    |
                  v                    v
          Prometheus / Grafana    React map + "Is my bus late?" UW page
