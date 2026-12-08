@@ -19,6 +19,7 @@ dependencies = [
 
 [project.scripts]
 grt-fetch = "ingest.fetch:main"
+grt-baseline = "model.baseline:main"
 
 [dependency-groups]
 dev = [
