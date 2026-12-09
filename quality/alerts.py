@@ -3,6 +3,9 @@
 Set GRT_ALERT_WEBHOOK to a Discord or Slack incoming-webhook URL. The JSON body carries
 `content` (Discord) and `text` (Slack) plus the structured fields. Without a URL, alerts
 are only logged.
+
+Discord's webhook endpoint sits behind Cloudflare, which answers Python's default urllib
+User-Agent with HTTP 403, so every request sends USER_AGENT.
 """
 
 from __future__ import annotations
@@ -10,9 +13,12 @@ from __future__ import annotations
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+
+USER_AGENT = "grt-watchdog/1.0 (+https://github.com/defAaron/grt)"
 
 
 @dataclass(frozen=True)
@@ -29,12 +35,20 @@ def post(url: str | None, payload: dict, timeout: float = 10.0) -> bool:
     if not url:
         return False
     body = json.dumps(payload, default=str).encode()
-    request = urllib.request.Request(url, body, {"Content-Type": "application/json"}, method="POST")
+    headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
+    request = urllib.request.Request(url, body, headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
+            status = response.status
             response.read()
+    except urllib.error.HTTPError as exc:  # non-2xx raised by urlopen, e.g. 403 from Cloudflare
+        print(f"webhook post failed: HTTP {exc.code} {exc.reason}", file=sys.stderr, flush=True)
+        return False
     except OSError as exc:  # a failed page must not stop the watchdog
         print(f"webhook post failed: {exc}", file=sys.stderr, flush=True)
+        return False
+    if not 200 <= status < 300:
+        print(f"webhook post failed: HTTP {status}", file=sys.stderr, flush=True)
         return False
     return True
 
