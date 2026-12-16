@@ -12,7 +12,7 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 4. benchmarks a gradient-boosted delay model and a historical baseline against GRT's live ETAs
 5. serves an "Is my bus late?" page for UW students
 
-**Status:** Stage 0 is live: the raw recorder has run 24/7 since 25 Nov 2026 (see [recorder/README.md](recorder/README.md)). Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core: processor, backfill from 25 Nov, static expiry alert) and Stage 3 (tests, CI gating `main`, watchdog) closed on 30 Nov. Stage 4 (API, map, observability) is next.
+**Status:** Stage 0 is live: the raw recorder has been recording since 25 Nov 2026 on a laptop host, so there are gaps when it sleeps (see [recorder/README.md](recorder/README.md)). Measured as the share of 30-second slots with a recorded snapshot in the Mac's raw archive manifest, from 25 Nov 2026 2:56 PM ET to 15 Dec 2026, it recorded 55.3% of slots overall, 38.0% in the week of 30 Nov – 6 Dec and 66.6% in the week of 7–13 Dec. Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core: processor, backfill from 25 Nov, static expiry alert) and Stage 3 (tests, CI gating `main`, watchdog) closed on 30 Nov. Stage 4 (API, map, observability) is next.
 
 ## Try it
 
@@ -41,7 +41,7 @@ cp .env.example .env             # then change POSTGRES_PASSWORD
 docker compose up -d             # Redis 7.4 + TimescaleDB 2.17 (pg16), bound to localhost only
 ```
 
-`grt-fetch` is for ad-hoc checks. The 24/7 archive comes from the recorder, not from this CLI.
+`grt-fetch` is for ad-hoc checks. The raw archive comes from the recorder, not from this CLI.
 
 ## Docs
 
