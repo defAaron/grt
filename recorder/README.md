@@ -25,10 +25,10 @@ heartbeat.json                                       last cycle time and ok/tota
 ```bash
 python3 -m recorder.recorder --once                      # one cycle, for a quick check
 python3 -m recorder.recorder --archive ~/grt-archive     # foreground
-ops/install-recorder.sh                                  # 24/7 macOS LaunchAgent (see below)
+ops/install-recorder.sh                                  # macOS LaunchAgent; stops while the Mac sleeps (see below)
 ```
 
-## 24/7 on macOS
+## Running on macOS (LaunchAgent)
 
 `ops/install-recorder.sh` copies the recorder to `~/.local/share/grt-recorder`, because launchd jobs can't read `~/Desktop` without a privacy grant. It then installs the LaunchAgent `local.grt.recorder` with `KeepAlive`, which restarts the recorder if it crashes and starts it at login. The recorder runs under `caffeinate -i -s`.
 

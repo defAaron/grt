@@ -10,6 +10,8 @@ The timeline was compressed to finish by **24 December 2026**, not 31 December. 
 
 **Fourth change (Fri 4 Dec): the bus schedule now ends 3 Jan 2027, not 20 Dec.** GRT published a new bus GTFS on 30 Nov (service 30 Nov 2026 – 3 Jan 2027), and both recorders captured it. The processor switched to it automatically, apart from one feed bug that night (wrong `start_date` on 22 trips; see stages.md). So the "20 Dec cutover" already happened. The new hard date, 3 Jan, falls after the 24 Dec project end. The 7-day expiry alert fires about 27 Dec. The 14–20 Dec block loses its cutover task: it becomes a check that any new zip loads, and before 24 Dec, a check that the alert will page over the break.
 
+**Fifth change (Tue 15 Dec): the bus schedule now ends 25 Apr 2027, not 3 Jan.** The recorder captured new bus zips on 12 Dec (service 7 Dec 2026 – 25 Apr 2027) and 14 Dec (service 14 Dec 2026 – 25 Apr 2027). An offline check on 15 Dec confirmed the static refresh's loader accepts the 14 Dec zip and that the expiry rule computes 25 Apr 2027 for it. The 7-day expiry alert now fires about 18 Apr 2027, so nothing about the schedule is due over the break, and the January in-term days are covered by the current zip.
+
 **Fifth change (Sun 6 Dec): the gradient-boosted model is a core milestone.** It starts earlier so it doesn't share 23–24 December with the demo, README metrics, and resume bullets. **Fri 18 – Mon 21 Dec** (after Aaron's last final, MATH135 on Thu 17 Dec): build the walk-forward evaluation harness (`feat/s5c-1`), matched lead-time scoring for the historical baseline, GRT, and the tree, and the schedule and live-feed features. **Tue 22 Dec** stays a birthday and recorder-check-only day. **Wed 23 Dec:** train the tree and run the ION 301 at University of Waterloo Station comparison. **Thu 24 Dec:** write the model card and freeze its numbers as part of wrap-up. **No model work starts before Fri 18 Dec.** Until then, the deploy (Stage 5a) and the expiry alert come first. Classes end 8 Dec, so December has few in-term days to test on. The 24 Dec result is therefore **preliminary**, and it is reported with its sample size, coverage, and dates. The **January in-term re-evaluation**, after lectures resume on Mon 11 Jan 2027, is a planned step, not a fallback.
 
 ## Problem and solution
@@ -70,7 +72,7 @@ There is **no public full-resolution historical GRT GTFS-rt archive**. The delay
 
 When the join/realized-arrival logic lands (Sat 28–Sun 29 November, see §9), **replay this archive** to backfill labels from 25 November onward. Copy grokbot's `/workspace/grt-archive` to the Mac or the eventual host **before that backfill**, so the processor sees the full grokbot archive, not only the Mac backup. If the recorder had only started when the processor was finished, you would have thrown away the first week.
 
-The bus static GTFS in the 25 November sample only covered service through 20 December 2026. GRT published the next window on 30 November; it runs through **3 January 2027**, and the daily auto-refresh loaded it. The 7-day expiry alert now fires about 27 December. The next bus zip must load before 3 January, which is after the 24 December project end, so the refresh and the alert must keep running over the break. If they stop, delays can't be computed once the window ends. See §1.2.
+The bus static GTFS in the 25 November sample only covered service through 20 December 2026. GRT published the next window on 30 November (through 3 January 2027), and the daily auto-refresh loaded it. The zips captured on 12 and 14 December 2026 run through **25 April 2027**, so the 7-day expiry alert now fires about 18 April 2027. The next bus zip must load before 25 April 2027, long after the 24 December project end, so the refresh and the alert must keep running after the project ends. If they stop, delays can't be computed once the window ends. See §1.2.
 
 ---
 
@@ -115,7 +117,7 @@ These mid-afternoon counts are a snapshot, not a daily total. Night and weekend 
 | Bus static | https://webapps.regionofwaterloo.ca/api/grt-routes/api/staticfeeds/1 | 1,869,879 | 13,027,712 | 52 routes, 2,271 stops, 9,323 trips; `stop_times.txt` is 10,510,909 bytes; files dated 20 Nov 2026 10:56; `calendar_dates` only (no `calendar.txt`, no `feed_info.txt`); service dates **23 Nov 2026–20 Dec 2026** (28 unique dates) |
 | ION static | https://webapps.regionofwaterloo.ca/api/grt-routes/api/staticfeeds/2 | 87,117 | 496,239 | 1 route (`301`, ION light rail, `route_type` 0); 32 stops; 473 trips; files dated 24–26 Jun 2026; service dates **5 Jul 2026–3 Jul 2028** |
 
-The bus static window is short (~four weeks) and, in the 25 November sample, **ends 20 December 2026**. Refresh static feeds at least daily from the first week the processor exists. Alert when the maximum `calendar_dates` date is within 7 days. *Update 4 Dec: GRT published the next window on 30 November (service through **3 January 2027**), so the alert now fires around 27 December.* Before each window ends, confirm the next bus zip actually loads; keep versioned static snapshots so historical facts stay joined to the schedule that was in effect that day. Trip IDs will change across a cutover — do not join new realtime entities to an expired feed. When GRT will publish the window after 3 January is unverified; treat a missing refresh as a page-worthy alert, not a silent failure. Timezone in `agency.txt`: `America/Toronto`.
+The bus static window is short (~four weeks) and, in the 25 November sample, **ends 20 December 2026**. Refresh static feeds at least daily from the first week the processor exists. Alert when the maximum `calendar_dates` date is within 7 days. *Update 4 Dec: GRT published the next window on 30 November (service through **3 January 2027**), so the alert now fires around 27 December. Update 15 Dec: the zips captured on 12 and 14 December run through **25 April 2027**, so the alert now fires around 18 April 2027.* Before each window ends, confirm the next bus zip actually loads; keep versioned static snapshots so historical facts stay joined to the schedule that was in effect that day. Trip IDs will change across a cutover — do not join new realtime entities to an expired feed. When GRT will publish the window after 25 April 2027 is unverified; treat a missing refresh as a page-worthy alert, not a silent failure. Timezone in `agency.txt`: `America/Toronto`.
 
 ### 1.3 Licence (GRT / Region data)
 
@@ -202,7 +204,7 @@ Wire the stale-feed and static-expiry rules as soon as the processor exists (Sun
 - **Missing vehicles:** bus or ION vehicle count drops below a *learned* time-of-day baseline (for example, a 14-day median minus a robust gap). Do not hard-code 156 or 10 — those were one mid-afternoon snapshot. Early in the archive, use a wider tolerance until you have enough days.
 - **Empty or shrinking trip updates** during scheduled service hours.
 - **Parse / schema errors:** protobuf fails to parse, required fields missing (`arrival.time`, `trip_id`, position). Alerts feed version staying at `0.1` is informational, not necessarily an error.
-- **Static drift / expiry (hard date: 3 January 2027; was 20 December 2026 until GRT's 30 November zip):** RT `trip_id`s not in the loaded static feed; max bus `calendar_dates` date within 7 days; static fetch hash unchanged when a new window was expected, or the fetch fails. Auto-refresh must succeed before the current window ends.
+- **Static drift / expiry (hard date: 25 April 2027; was 20 December 2026 until GRT's 30 November zip, then 3 January 2027 until the zips captured on 12 and 14 December):** RT `trip_id`s not in the loaded static feed; max bus `calendar_dates` date within 7 days; static fetch hash unchanged when a new window was expected, or the fetch fails. Auto-refresh must succeed before the current window ends.
 - **Clock skew:** feed header more than a few seconds in the future.
 - **Processor lag:** Redis Stream lag (pending entries) above a threshold you measure once the pipeline is up.
 - **Idempotency:** upserts keyed by `(feed_type, header_timestamp, entity_id)` so a retry does not double-count.
@@ -254,7 +256,7 @@ Even with a recorder starting today, you will have at most about four weeks of r
 - **Core milestone — gradient-boosted tree:** train LightGBM or `sklearn.GradientBoostingRegressor` using route, stop, time of day, day of week, and recent trip delay available at prediction time. Build the evaluation harness and these features on 18–21 December, train and run the first held-out evaluation on 23 December, and write the model card on 24 December. Headway, previous-vehicle delay, and weather are optional follow-ups.
 - **Head-to-head comparison:** prioritize ION 301 at University of Waterloo Station. At a lead time chosen before scoring, compare the tree, the historical baseline, and GRT on the same arrivals using only information available by the same cutoff. Use vehicle-observed `STOPPED_AT` arrivals for the primary comparison and report coverage. The 24 December result is always reported as **preliminary**, with sample size, coverage, and train and test dates.
 - **Metric:** MAE in seconds, overall and sliced by route (especially ION 301 and UW campus buses 9, 13, 19, 30, 31, 201, 202 — *route usefulness for UW is a product choice, not a measured ridership claim*). Also report median AE and a late/early confusion table at a 3- and 5-minute threshold. State the train/test dates and the number of realized arrivals in the card.
-- **January in-term re-evaluation (planned):** after Winter lectures resume on Mon 11 January 2027, keep recording and re-run the same frozen harness, lead time, and predictors on a held-out window of in-term January weekdays. Don't retune on the test window. Holiday service (24 December onward) must not be the only test data, so January in-term days are the main test set and any holiday days are reported as a separate slice. This depends on the bus zip after 3 January loading on time; without it, January delays can't be computed. The January result replaces the preliminary December figures in the model card.
+- **January in-term re-evaluation (planned):** after Winter lectures resume on Mon 11 January 2027, keep recording and re-run the same frozen harness, lead time, and predictors on a held-out window of in-term January weekdays. Don't retune on the test window. Holiday service (24 December onward) must not be the only test data, so January in-term days are the main test set and any holiday days are reported as a separate slice. The bus zips captured on 12 and 14 December run through 25 April 2027, so January delays can be computed against them. The January result replaces the preliminary December figures in the model card.
 - **Deliverables:** reproducible training and evaluation, a versioned model artifact, and a model card with dates, sample sizes, lead time, MAE for all three predictors, and limitations. Use the held-out results to decide whether to serve the tree alongside `grt_predicted_delay_seconds`.
 
 ---
@@ -271,7 +273,7 @@ Even with a recorder starting today, you will have at most about four weeks of r
 
 ## 9. Build-first milestones (25 November – 24 December 2026)
 
-Tightened on the evening of 25 November; rescheduled on Fri 4 December after a two-day slip (no GRT work after Tue 1 Dec). The build now finishes on **Sun 6 Dec** and the public launch is **Mon 7 Dec**, the day before classes end. Hours are estimates, not a quota. **Protect the launch date first**, because real users during term are worth more than polish. If a day slips, cut polish and optional model features before cutting time from the head-to-head evaluation. Never cut the recorder or the static refresh (the bus window now ends 3 January 2027). **No model work starts before Fri 18 Dec:** the deploy (Stage 5a) and the expiry alert take priority over it.
+Tightened on the evening of 25 November; rescheduled on Fri 4 December after a two-day slip (no GRT work after Tue 1 Dec). The build now finishes on **Sun 6 Dec** and the public launch is **Mon 7 Dec**, the day before classes end. Hours are estimates, not a quota. **Protect the launch date first**, because real users during term are worth more than polish. If a day slips, cut polish and optional model features before cutting time from the head-to-head evaluation. Never cut the recorder or the static refresh (the bus window now ends 25 April 2027). **No model work starts before Fri 18 Dec:** the deploy (Stage 5a) and the expiry alert take priority over it.
 
 | Window | Dates | Hours | What ships |
 | --- | --- | ---: | --- |
@@ -308,7 +310,7 @@ The total is a little higher than the previous version's ~62–71 hours, because
 | Sat 5 Dec | — | ~6 | **Stage 4 core.** Pin the API models; FastAPI `/vehicles`, `/stop/{id}`, `/health` with contract tests; React + MapLibre live map against the API; local end-to-end. **Close Stage 4 core.** |
 | Sun 6 Dec | — | ~6 | **Stage 5a:** deploy (*Actual: public host = Aaron's MacBook behind a free Cloudflare quick tunnel, up only while awake; the Linux box stack = backup recorder (its network blocks tunnels); no VPS*): recorder, ingest, processor, API, expiry alert, TLS, daily backups, `GRT_ALERT_WEBHOOK` set. **Stage 5d:** the UW "Is my bus late?" page with presets, the unofficial-project disclaimer, and attribution. Grafana: a minimal freshness/expiry panel, or deferred. **Build done.** |
 
-**By Sunday 6 December (was Friday 4 December), everything you build is done:** Stages 1–4, deploy, and the UW page. Still to come are things that need time to pass: launch traffic, more recorded data, the next bus schedule (due before 3 January), and measured numbers.
+**By Sunday 6 December (was Friday 4 December), everything you build is done:** Stages 1–4, deploy, and the UW page. Still to come are things that need time to pass: launch traffic, more recorded data, the next bus schedule (due before 25 April 2027), and measured numbers.
 
 ### Launch — Mon 7 Dec (~3–4 hours; was Sat 5 Dec)
 
@@ -324,13 +326,13 @@ Fix bugs that launch users report, check recorder health. No new features.
 - Recorder health (the Stage 5a host's heartbeat and archive growth; grokbot and the Mac are backups) at least once a day. Never cut this.
 - Fix any red CI.
 - No model work in this block. Deploy fixes and the expiry alert come first.
-- Check that the static refresh is loading new zips. The current bus window ends 3 January 2027, so the 7-day expiry warning fires about 27 December.
+- Check that the static refresh is loading new zips. The current bus window ends 25 April 2027, so the 7-day expiry warning fires about 18 April 2027.
 
 ### Exams — Mon 14 Dec to Thu 17 Dec (~2–3 hours, light)
 
-Aaron's last final is MATH135 on Thu 17 Dec. The official exam period continues through 23 December, and 20 December is an official emergency exam day. It is no longer the bus-schedule end date, because GRT's 30 November zip runs to 3 January 2027.
+Aaron's last final is MATH135 on Thu 17 Dec. The official exam period continues through 23 December, and 20 December is an official emergency exam day. It is no longer the bus-schedule end date, and the current bus zips run to 25 April 2027.
 
-- **Static schedule (never cut):** if GRT publishes the next bus zip in this block, confirm it loads and joins (trip_id overlap, UW preset stop names), and keep versioned snapshots. If it hasn't appeared, nothing is due yet: the expiry alert fires about 27 December. Treat a missing refresh as a failure, not a silent break.
+- **Static schedule (never cut):** if GRT publishes the next bus zip in this block, confirm it loads and joins (trip_id overlap, UW preset stop names), and keep versioned snapshots. If it hasn't appeared, nothing is due yet: the expiry alert fires about 18 April 2027. Treat a missing refresh as a failure, not a silent break.
 - Grafana and docs polish only. No model work yet.
 
 **Deliverable:** any new bus zip loaded, and the expiry alert still live.
@@ -347,7 +349,7 @@ Starts the day after the last final. The static refresh and the expiry alert sti
 
 ### Wrap-up — Tue 22 Dec to Thu 24 Dec (~4–6 hours)
 
-The official exam period runs through 23 December. 22 December is Aaron's 18th birthday, so that day is a recorder check only. The project ends 24 December. Before then, confirm the static refresh and the expiry alert (with its webhook) will keep running over the break: the bus window ends 3 January 2027, and the alert fires about 27 December.
+The official exam period runs through 23 December. 22 December is Aaron's 18th birthday, so that day is a recorder check only. The project ends 24 December. Before then, confirm the static refresh and the expiry alert (with its webhook) will keep running over the break: the bus window ends 25 April 2027, and the alert fires about 18 April 2027.
 
 - **Wed 23 Dec: train the tree and run the head-to-head.** Fit the tree and historical baseline on earlier days and compare both against GRT on the same held-out arrivals, starting with ION 301 at University of Waterloo Station. Give this work priority over optional features and demo polish.
 - **Thu 24 Dec: model card and wrap-up.** Write the model card and freeze its numbers, together with the demo, README metrics, and resume bullets. Label the model result **preliminary** and state its sample size, coverage, and train and test dates. The January re-evaluation below is already planned.
@@ -358,7 +360,7 @@ The official exam period runs through 23 December. 22 December is Aaron's 18th b
 
 Planned, not a fallback. Winter lectures resume Mon 11 Jan 2027, when in-term service and riders return.
 
-- Before then: the bus zip after 3 January must have loaded (the expiry alert and static refresh cover this over the break), and the recorder and pipeline must keep running.
+- Before then: the recorder and pipeline must keep running. The current bus zips run through 25 April 2027, so January is covered; the expiry alert and static refresh must keep running for the zip after that.
 - Re-run the frozen Stage 5c harness, with the same lead time and the same three predictors, on held-out in-term January weekdays. Train only on days before the test window.
 - Update the model card: replace the preliminary December figures, and keep the December and holiday results as separate, labelled slices.
 - Update the model resume bullet only from this result.
@@ -371,7 +373,7 @@ Fill these from Grafana and the model card during the 24 December wrap-up. Model
 
 - Entities ingested per day, and peak entities per second, by feed
 - p50 / p99 ingest lag and write lag (ms)
-- Data-quality: time-to-detect a stale feed in the replay test, and (if it happens live) a real incident; static refreshes picked up automatically (30 November; the next due before 3 January)
+- Data-quality: time-to-detect a stale feed in the replay test, and (if it happens live) a real incident; static refreshes picked up automatically (30 November; the next due before 25 April 2027)
 - Model: MAE in seconds for the tree, historical baseline, and GRT on the same held-out arrivals. Record the train and test periods, lead time, sample sizes, and percentage change relative to GRT.
 - Reliability: successful-poll rate over a named period (ideally 25 November–24 December)
 - Users (only if you actually measure them): unique campus-page visitors or watched stops, with dates (expect a small holiday count; the January re-post is when this may move)
@@ -416,11 +418,11 @@ Product notes:
 
 ## 13. Verification log
 
-All GRT and weather fetches in §1 were live HTTP 200 responses on 25 November 2026, about 1:58–2:00 PM America/Toronto, from an unauthenticated client. Protobuf entity counts were parsed with `gtfs-realtime-bindings`. Static row counts come from the unzipped zips fetched the same afternoon. The bus static end date of 20 December 2026 is from that sample. Both recorders fetched the next bus window on 30 November 2026 (service 30 November 2026 – 3 January 2027); the publish date of the window after that is unverified.
+All GRT and weather fetches in §1 were live HTTP 200 responses on 25 November 2026, about 1:58–2:00 PM America/Toronto, from an unauthenticated client. Protobuf entity counts were parsed with `gtfs-realtime-bindings`. Static row counts come from the unzipped zips fetched the same afternoon. The bus static end date of 20 December 2026 is from that sample. Both recorders fetched the next bus window on 30 November 2026 (service 30 November 2026 – 3 January 2027); the recorder then captured zips on 12 and 14 December 2026 that run through 25 April 2027. The publish date of the window after that is unverified.
 
 Aaron's last final (MATH135, Thu 17 December) comes from Aaron on 6 December. UW Fall 2026 academic dates were checked on 25 November 2026 against official Important Dates pages: classes end 8 December 2026; pre-examination study day 9 December 2026 (https://uwaterloo.ca/important-dates/undergraduate/2026-2027/pre-examination-study-days); final examination period 10–23 December 2026 including emergency days (https://uwaterloo.ca/important-dates/undergraduate/2026-2027/final-examination-period); holiday closure 24–31 December 2026 (https://uwaterloo.ca/important-dates/undergraduate). Aaron's other exam sittings were not looked up.
 
-This file was rewritten on the evening of 25 November 2026 to compress the end date from 31 December 2026 to 24 December 2026 and to front-load Stages 1–4 before classes end on 8 December. Academic dates above were not re-fetched for this rewrite. Later the same evening, the build was tightened to finish Fri 4 December (about 5–6 h/day) with launch on Sat 5 December, and Aaron confirmed that grokbot runs the primary recorder 24/7. Stage 0 being done, and the recorder running 24/7 on the box at `/workspace/grt-archive` with the Mac as backup, reflects the state of the project that evening. On Fri 4 December the build days were rescheduled after a two-day slip (no GRT work after Tue 1 December): build done Sun 6 December, launch Mon 7 December, Grafana cut to a minimal panel or deferred; 8–24 December unchanged.
+This file was rewritten on the evening of 25 November 2026 to compress the end date from 31 December 2026 to 24 December 2026 and to front-load Stages 1–4 before classes end on 8 December. Academic dates above were not re-fetched for this rewrite. Later the same evening, the build was tightened to finish Fri 4 December (about 5–6 h/day) with launch on Sat 5 December, and Aaron confirmed that grokbot runs the primary recorder 24/7. Stage 0 being done, and the recorder running 24/7 on the box at `/workspace/grt-archive` with the Mac as backup, reflects the state of the project that evening. *Correction (Tue 15 Dec): neither recorder has actually run 24/7. Both hosts sleep (the Stage 0 note near the top lists grokbot's gaps). The Mac's raw archive manifest has a snapshot in 55.3% of 30-second slots from 25 Nov 2026 2:56 PM ET to 15 Dec 2026 (38.0% in the week of 30 Nov – 6 Dec, 66.6% in the week of 7–13 Dec).* On Fri 4 December the build days were rescheduled after a two-day slip (no GRT work after Tue 1 December): build done Sun 6 December, launch Mon 7 December, Grafana cut to a minimal panel or deferred; 8–24 December unchanged.
 
 Unverified or qualified:
 
