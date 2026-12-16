@@ -263,8 +263,18 @@ def _copy(cur, table, rows):
             copy.write_row(row)
 
 
-def process_snapshot(conn, feed: str, msg: FeedMessage) -> None:
-    """Upsert one realtime snapshot. Safe to repeat."""
+PREDICTIONS = """
+SELECT count(*) FROM stop_arrival_facts
+WHERE feed_type = %(feed)s AND header_timestamp = %(header)s AND predicted_at IS NOT NULL
+"""
+
+
+def process_snapshot(conn, feed: str, msg: FeedMessage) -> int | None:
+    """Upsert one realtime snapshot. Safe to repeat.
+
+    For trip updates, returns the number of stop_arrival_facts rows with a prediction stored for
+    this snapshot (the "arrival predictions" counted by quality.ingest_latency); None for positions.
+    """
     if feed not in STATIC_FEED:
         raise ValueError(f"processor does not handle {feed}")
     if not msg.header.HasField("timestamp"):
@@ -285,6 +295,8 @@ def process_snapshot(conn, feed: str, msg: FeedMessage) -> None:
             cur.execute(UPSERT_TU, params)
             cur.execute(UPSERT_FACTS, params)
             cur.execute(STABLE_DROPOFF, params)
+            cur.execute(PREDICTIONS, params)
+            predictions = cur.fetchone()[0]
         else:
             raw, stopped = _vp_rows(msg)
             _copy(cur, "stage_vp", raw)
@@ -292,3 +304,5 @@ def process_snapshot(conn, feed: str, msg: FeedMessage) -> None:
             params["offset"] = STOPPED_SEQ_OFFSET[feed]
             cur.execute(UPSERT_VP, params)
             cur.execute(STOPPED_AT, params)
+            predictions = None
+    return predictions

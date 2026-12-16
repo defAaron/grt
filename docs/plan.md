@@ -232,6 +232,8 @@ Must-have metrics (histograms + counters):
 
 - `ingest_lag_seconds` — poll completion minus `header.timestamp`, p50/p99
 - `write_lag_seconds` — Timescale commit minus `header.timestamp`, p50/p99
+
+*Update 15 Dec: Prometheus and Grafana are out of scope for now. Per-snapshot timings are stored in TimescaleDB instead (`ingest_timings`, migration 0005). `grt-latency` reports p50/p90/p99/max for ingest latency, defined as recorder fetch → processor commit, and for each stage, plus weekly arrival-prediction counts. `ingest_timings.header_timestamp` keeps the write-lag-vs-header view available. Definition and clock caveats: [contracts.md](contracts.md#ingest-latency). Quote any figure with its stage name and date window.*
 - `entities_ingested_total` and `bytes_ingested_total` by feed
 - `poll_errors_total`, `parse_errors_total`, `quality_alerts_total` by rule
 - `vehicles_in_feed` and `trip_updates_in_feed` gauges, by bus vs ION

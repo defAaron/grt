@@ -39,6 +39,74 @@ WHERE stop_id = '<stop_id>' AND realized_at > now() - interval '1 day'
 ORDER BY scheduled_at;
 ```
 
+## Ingest latency
+
+**Definition.** *Ingest latency* of a realtime snapshot is the time from when the recorder fetched it to when the processor's transaction that wrote its rows to TimescaleDB committed:
+
+```
+ingest latency = committed_at − fetched_at
+fetched_at   = fetch_unix_ms (the archive file name), taken just before the HTTP request
+committed_at = processor wall clock right after COMMIT returned (the connection is autocommit,
+               so process_snapshot's transaction has committed when it returns)
+```
+
+It covers the HTTP download, the archive write, the poller noticing the file and publishing it to Redis, the wait in the stream, and the processor's transaction. It is measured only on the live path (`python -m processor` reading `grt.tu` and `grt.vp`). Archive replays and `processor.backfill` are not timed, because there the gap measures how old the backlog is, not the pipeline.
+
+**Storage.** Migration `0005_ingest_timings.sql` adds the hypertable `ingest_timings`, one row per live snapshot (bus/ION TU and VP). That is at most about 23k rows a day (four feeds, one fetch every 15 s), a few MB. Its key is `(feed_type, fetched_at)`, and the first commit wins: a redelivered entry doesn't overwrite it. Columns:
+
+| Column | Clock | Meaning |
+| --- | --- | --- |
+| `fetched_at` | recorder | `fetch_unix_ms`, just before the HTTP request |
+| `header_timestamp` | GRT | the snapshot's `header.timestamp` |
+| `published_at` | Redis server | the millisecond part of the stream entry ID, set at XADD |
+| `started_at` | processor | when the processor started on the entry |
+| `committed_at` | processor | when COMMIT returned |
+| `process_ms` | processor, monotonic | `started_at` to `committed_at`, immune to wall-clock steps |
+| `predictions` | | TU only: `stop_arrival_facts` rows with a prediction stored for this snapshot |
+
+Recording a timing never stops ingest. The snapshot is already committed, so a failed insert only loses that measurement. If the table is missing (0005 not applied yet), the processor logs `ingest_timings missing` once and keeps ingesting without timings.
+
+**Stages reported.** Percentiles don't add, so every stage gets its own percentiles.
+
+| Stage | Formula | Clocks compared |
+| --- | --- | --- |
+| `end_to_end` (the ingest latency) | `committed_at − fetched_at` | recorder vs processor |
+| `fetch_to_stream` | `published_at − fetched_at` | recorder vs Redis |
+| `stream_to_start` | `started_at − published_at` | Redis vs processor |
+| `process` | `process_ms` | processor only (monotonic) |
+| `stream_to_commit` | `committed_at − published_at` | Redis vs processor |
+
+`fetch_to_stream` includes the poller's rescan interval (`--watch` rescans every 15 s), so it and `end_to_end` are expected in seconds, not milliseconds. The millisecond-scale stages are `process` and `stream_to_commit`. When quoting a number, name the stage it comes from (for example "p99 stream-to-commit latency"); don't relabel a stage as end-to-end ingest latency.
+
+**Clock caveats.**
+
+- Only `process` uses a single clock. Every other stage subtracts timestamps taken by different processes.
+- **Linux box:** the recorder, Redis and the processor all run in containers on one Linux kernel, so they share one wall clock. Only an NTP step during the window can distort a value.
+- **Mac:** the recorder runs under launchd on macOS, while Redis and the processor run inside Docker Desktop's Linux VM. The VM clock is synced to macOS but can drift, especially after the Mac sleeps. So `fetch_to_stream` and `end_to_end` compare two different clocks there. `stream_to_start` and `stream_to_commit` stay within the VM.
+- **Different hosts** (for example, a processor reading an archive another machine recorded) make `end_to_end` meaningless unless both clocks are NTP-synced. Even then the error is the clock offset, typically milliseconds but unbounded.
+- The report counts negative values per stage (column `neg`). Any negative value is clock skew, and it means that stage's percentiles are not trustworthy for the window.
+- After the stack restarts while the recorder kept running, the poller publishes the backlog and those snapshots show long `end_to_end` and `fetch_to_stream` times. That is real but is catch-up, not steady state. Report the whole window you name, including the tail, and state its dates.
+
+**Arrival predictions.** One *arrival prediction* is one `stop_arrival_facts` row with a non-null `predicted_at`: a predicted arrival time for one upcoming stop of one trip, as published in one trip-update snapshot and joined to the schedule. GRT repeats a stop's prediction in every snapshot until the bus gets there, so this counts predictions processed, not distinct stop visits. Weekly counts also fall when the recorder host sleeps (README, Status), so always give the week.
+
+**Applying the migration.** It only creates a new table (`CREATE TABLE IF NOT EXISTS`, `create_hypertable(..., if_not_exists => true)`), touches no existing table, and re-running it is a no-op. New databases get it automatically on first initialization. For an existing database apply it once to the database the processor writes. That is `GRT_DB` if it is set (for example `grt_backfill`), otherwise `POSTGRES_DB`; change `-d` below to match ([deploy runbook](deploy.md)):
+
+```sh
+docker compose -f docker-compose.prod.yml exec -T timescale psql -U grt -d grt -v ON_ERROR_STOP=1 < db/migrations/0005_ingest_timings.sql
+```
+
+The processor needs a restart to pick up the new code. Timings start with the first snapshot it commits afterwards; there is no history before that.
+
+**Report.** `grt-latency` is read-only (every query runs in a read-only transaction) and uses the libpq variables:
+
+```sh
+uv run grt-latency --since 2026-12-16 --until 2026-12-23            # all feeds, plus weekly predictions
+uv run grt-latency --since 2026-12-16 --until 2026-12-23 --feed bus_tu --json
+uv run grt-latency --no-weekly                                      # last 7 days, timings only
+```
+
+Dates are America/Toronto days and the range is `[since, until)`. Percentiles are nearest-rank, so each reported value was actually measured. The weekly table counts arrival predictions per Monday–Sunday week from `stop_arrival_facts` (all stored history, including backfill) and flags weeks the range cuts off as partial. On a large database that count scans the range's chunks, so prefer whole-week ranges. Against the production stack, run it inside the container: `docker compose -f docker-compose.prod.yml exec processor /app/.venv/bin/python -m quality.ingest_latency --since ... --until ...` (after `ops/box-up.sh` has rebuilt the image with this change).
+
 ## Backfill
 
 Backfill replays several archives without touching them. `manifest` lists every realtime file, primary archive first, keeping one file per feed + fetch time and stopping at `--until-ms` (default now). `run` replays the manifest one UTC day at a time through the same per-snapshot code as `python -m processor --archive` and prints per-day counts. Load each archive's schedules first.
