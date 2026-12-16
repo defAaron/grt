@@ -97,6 +97,8 @@ docker compose -f docker-compose.prod.yml exec -T timescale psql -U grt -d grt -
 
 The processor needs a restart to pick up the new code. Timings start with the first snapshot it commits afterwards; there is no history before that.
 
+**Live view.** The processor also exports the `stream_to_commit`, `process` and `end_to_end` (fetch-to-commit) stages as Prometheus histograms for the local Grafana dashboard ([deploy.md](deploy.md), §12). Those percentiles are interpolated within buckets; quote figures from the report below.
+
 **Report.** `grt-latency` is read-only (every query runs in a read-only transaction) and uses the libpq variables:
 
 ```sh

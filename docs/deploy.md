@@ -24,7 +24,8 @@ Everything is free: no VPS, no card, no paid service, no sign-up for the default
 | `ops/box-lib.sh` | Shared helpers with the macOS/Linux differences (bash 3.2-safe) |
 | `docker-compose.prod.yml` | The stack (Mac: used alone) |
 | `docker-compose.linux.yml` | Linux-box override: host networking, everything on 127.0.0.1 |
-| `ops/caddy/Caddyfile` | The proxy |
+| `ops/caddy/Caddyfile` | The proxy (forwards `/api/*` to `api:8000` only) |
+| `ops/monitoring/` | Prometheus scrape configs (bridge and Linux host network), Grafana data source and dashboard (§12) |
 | `db/migrations/0004_compression.sql` | Timescale compression for chunks older than 14 days |
 | `db/migrations/0005_ingest_timings.sql` | `ingest_timings` hypertable for ingest latency ([contracts.md](contracts.md#ingest-latency)); additive and idempotent |
 
@@ -123,6 +124,7 @@ After PR #28 merges, build from `main` instead: `ops/build-web.sh origin/main`.
 - `GRT_ALERT_WEBHOOK`: a free Discord or Slack incoming webhook URL. **Not set yet.** Without it the watchdog logs `GRT_ALERT_WEBHOOK is not set; alerts are only logged` and keeps running, and `smoke.sh --test-alert` reports that nothing was delivered.
 - `GRT_CAFFEINATE=1`: while on AC power, `ops/box-up.sh` runs `caffeinate -i -s` so the Mac doesn't idle-sleep. On battery it's skipped. **It can't stop sleep when the lid closes**; a closed lid still pauses everything.
 - `GRT_TUNNEL`: `quick` (default), `named` (§5), or `off` (local only).
+- `GRT_MONITORING`, `GRT_GRAFANA_ADMIN_PASSWORD`: Prometheus + Grafana on 127.0.0.1 (§12). `ops/init-env.sh` generates the password.
 
 Never commit `.env`. Cloudflare credentials (`TUNNEL_TOKEN`, `~/.cloudflared/*`) also stay out of the repo.
 
@@ -330,5 +332,72 @@ The Linux box (Debian 13, no systemd, passwordless sudo, data on `/workspace`) k
 - **Quick-tunnel URLs change on every restart**, and trycloudflare is for testing, with no uptime guarantee. Use a named tunnel (§5) for anything posted publicly.
 - **eduroam may block the tunnel** (§4). The scripts diagnose it; the fix is another network.
 - Backups sit on the same disk unless copied off (§8).
+- **Monitoring sleeps with the Mac** (§12). Prometheus can't see what happened while it was asleep, so uptime panels count those minutes as down instead of guessing.
 - The Mac setup was written and tested on Linux with macOS command stand-ins (bash 3.2, fake `uname`/`docker`/`launchctl`/`pmset`/`cloudflared`); the first real run is on the Mac.
 - **Tests:** never point `GRT_TEST_REDIS_URL` at a stack's Redis. The fixture flushes the database in the URL, and `test_processor_waits_out_an_idle_stream` always uses database 0, the live streams. Use a throwaway Redis: `docker run -d --rm -p 127.0.0.1:6390:6379 --name grt-test-redis redis:7.4-alpine` and `GRT_TEST_REDIS_URL=redis://127.0.0.1:6390/0`. `GRT_TEST_PG_DSN` takes a keyword DSN such as `host=127.0.0.1 port=5490 user=t password=t dbname=t`; each test creates and drops its own database.
+
+## 12. Monitoring (Prometheus + Grafana, localhost only)
+
+Free and self-hosted: the official `prom/prometheus` and `grafana/grafana` (OSS) images, with no accounts and no hosted service. They're in the compose profile `monitoring`. `ops/box-up.sh` turns it on by default on the Mac (`GRT_MONITORING=1`) once `.env` has `GRT_GRAFANA_ADMIN_PASSWORD`; without it, monitoring stays off and `box-up.sh` says so. It's off on the Linux box unless you set `GRT_MONITORING=1` there. The Linux override runs both on the host network, bound to 127.0.0.1.
+
+**Turn it on after merging (Mac, zsh):**
+
+```sh
+cd ~/grt-deploy && git pull --ff-only
+ops/init-env.sh      # appends a generated GRT_GRAFANA_ADMIN_PASSWORD to .env; existing lines are unchanged
+ops/box-up.sh        # rebuilds the ingest image (metrics code) and starts prometheus + grafana
+curl -fsS http://127.0.0.1:9090/-/ready                     # Prometheus: "Prometheus Server is Ready."
+curl -fsS http://127.0.0.1:3000/api/health                  # Grafana: {"database":"ok",...}
+curl -s http://127.0.0.1:9090/api/v1/targets | python3 -c 'import json,sys; [print(t["labels"]["job"], t["health"]) for t in json.load(sys.stdin)["data"]["activeTargets"]]'
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/metrics   # 404: metrics are not on the proxy
+open http://127.0.0.1:3000                                   # dashboard "GRT pipeline"
+```
+
+If you ran `ops/box-up.sh` before `ops/init-env.sh`, just run `ops/box-up.sh` again. The first start downloads the two images. Expected target health: `poller`, `processor`, `api` and `prometheus` all `up`. If you haven't applied `db/migrations/0005_ingest_timings.sql` yet (§9; it's separate from monitoring), do that too.
+
+**Access.** Grafana is on `http://127.0.0.1:3000` and Prometheus on `http://127.0.0.1:9090`. Both are published on 127.0.0.1 only, never through the Caddy proxy or the tunnel. Grafana lets anyone who can open that address on this Mac *view* dashboards without logging in. To edit, log in as `admin` with `GRT_GRAFANA_ADMIN_PASSWORD` from `.env`. That password only takes effect when the `grafana-data` volume is first created. To change it later: `set -a; . ./.env; set +a; docker compose -f docker-compose.prod.yml exec grafana grafana cli admin reset-admin-password "$GRT_GRAFANA_ADMIN_PASSWORD"`. The dashboard and data source are provisioned from `ops/monitoring/`; edit the JSON there, because changes in the UI aren't saved.
+
+**Where metrics come from.** The poller, processor and API each serve `/metrics` from `prometheus_client`'s own HTTP server on a separate port: 9811, 9812 and 9813 (`GRT_METRICS_PORT`). Nothing publishes those ports. On the Mac they're reachable only inside the stack's network; on the Linux box they bind 127.0.0.1. The proxy forwards `/api/*` only to `api:8000`, and the FastAPI app has no `/metrics` route, so `/api/metrics` answers 404 locally and through the tunnel. Tests check the Caddyfile's only upstream, the app's routes, and that every published port is on 127.0.0.1. A metrics failure, such as a port already in use or a Redis error while sampling stream lag, is logged once and never stops or slows ingest. Stream formats, the archive, database writes and API responses are unchanged.
+
+| Metric | From | Meaning |
+| --- | --- | --- |
+| `grt_poller_published_total{feed}` | poller | Archive snapshots published to Redis |
+| `grt_poller_skipped_total{feed,reason}` | poller | Files skipped as `empty` or `unreadable` |
+| `grt_poller_last_published_fetch_timestamp_seconds{feed}` | poller | Recorder fetch time of the newest published snapshot |
+| `grt_poller_scans_total`, `grt_poller_last_scan_timestamp_seconds` | poller | Archive passes (every 15 s) |
+| `grt_stream_length{stream}`, `grt_stream_group_lag{stream,group}`, `grt_stream_group_pending{stream,group}` | poller | XLEN and XINFO GROUPS, sampled after each pass |
+| `grt_processor_snapshots_total{feed}` | processor | Snapshots committed from the stream (bus/ION TU and VP) |
+| `grt_processor_predictions_total{feed}` | processor | `stop_arrival_facts` rows with a prediction, summed per committed snapshot (same as `ingest_timings.predictions`) |
+| `grt_processor_undecodable_total{stream}` | processor | Entries acknowledged without processing |
+| `grt_processor_last_header_timestamp_seconds{feed}` | processor | `header.timestamp` (GRT clock) of the newest committed snapshot; feed freshness |
+| `grt_processor_last_fetch_timestamp_seconds{feed}`, `grt_processor_last_commit_timestamp_seconds{feed}` | processor | Fetch and commit time of the newest committed snapshot |
+| `grt_processor_stream_to_commit_seconds{feed}` | processor | Histogram: Redis XADD (stream entry ID) → COMMIT = `ingest_timings` `committed_at − published_at` |
+| `grt_processor_process_seconds{feed}` | processor | Histogram: processor start → COMMIT on a monotonic clock = `ingest_timings.process_ms` |
+| `grt_processor_fetch_to_commit_seconds{feed}` | processor | Histogram: recorder fetch → COMMIT = `committed_at − fetched_at` (ingest latency) |
+| `grt_processor_negative_latency_total{feed,stage}` | processor | Latencies below zero (clock skew), counted instead of observed |
+| `grt_api_requests_total{route,method,status}` | API | Requests by route template (`/stop/{stop_id}`, not the ID), method and status |
+| `grt_api_request_duration_seconds{route,method}` | API | Histogram of request handling time |
+| `up{job}` | Prometheus | 1 if the last scrape of the job succeeded |
+
+**Processing latency.** The dashboard's "p50 / p99 processing latency" is **stream to commit**: from the Redis XADD of the snapshot (the stream entry ID, Redis clock) to the processor's COMMIT (processor clock). It's the same definition as `ingest_timings` `committed_at − published_at` ([contracts.md](contracts.md#ingest-latency)). Redis and the processor share one clock: the Docker VM on the Mac, the kernel on the Linux box. The processor-only transaction time (`process`, monotonic) and fetch → commit (which includes the poller's 15 s rescan and, on the Mac, compares the macOS clock with the Docker VM's) have their own panels. Panel percentiles come from `histogram_quantile()` over 5-minute bucket rates, so they're interpolated within histogram buckets. For a quoted figure use `grt-latency`, which gives exact nearest-rank percentiles from the stored rows, and name the stage and the date window.
+
+**Uptime (honest, wall-clock).** Prometheus runs on the same Mac and sleeps with it, so it records nothing while the Mac is asleep. `avg(up)` or `avg_over_time(...)` would average only the samples that exist and silently skip sleep time. The dashboard instead divides by the length of the selected range in minutes:
+
+```
+pipeline uptime (feed F) =
+  clamp_max(
+    sum_over_time(
+      ( (time() - max(max_over_time(grt_processor_last_header_timestamp_seconds{feed="F"}[1m]))) < bool 90 )
+    [$__range:1m])
+    / ($__range_s / 60),
+  1)
+
+scrape uptime (job J) =
+  clamp_max(sum_over_time((max(max_over_time(up{job="J"}[1m])) == bool 1)[$__range:1m]) / ($__range_s / 60), 1)
+```
+
+The range is cut into 1-minute buckets of wall-clock time. A bucket counts as **up** for a feed only if Prometheus has a sample from inside that minute and, at the minute's end, the newest committed snapshot's `header.timestamp` is at most 90 s old (the watchdog's and `/health`'s `STALE_SECONDS`). For a job, a bucket counts as up if at least one scrape in that minute succeeded. Every other minute counts as down, whether the Mac was asleep, Docker or Prometheus was stopped, or the feed was stale. That's because the denominator is the number of minutes in the range, not the number of samples. Minutes before monitoring was first started also count as down, so pick a range that starts after it. The `[1m]` range selectors (not instant lookups) stop the last sample before a gap from counting for the minutes after it. `clamp_max(…, 1)` only absorbs the one extra bucket at the range's edge. The dashboard shows bus positions and bus trip updates (pipeline uptime) and the processor and API (scrape uptime). Prometheus keeps 90 days (`--storage.tsdb.retention.time=90d`), so ranges longer than that undercount.
+
+**Predictions per week.** The dashboard shows `sum(increase(grt_processor_predictions_total[7d]))` and hourly bars. `increase()` handles processor restarts but extrapolates at the window edges, so it's approximate. The stored weekly count comes from `grt-latency` (`stop_arrival_facts`).
+
+**Resources.** `mem_limit` is 512 MB for Prometheus and 384 MB for Grafana. Data lives in the volumes `<project>_prometheus-data` and `<project>_grafana-data` (`grt-prod_*` on the Mac); `ops/box-down.sh` stops both and keeps the volumes. **Turn it off:** set `GRT_MONITORING=0` in `.env`, then `docker compose -f docker-compose.prod.yml --profile monitoring stop prometheus grafana`. The workers keep serving `/metrics` internally, which costs nothing when nobody scrapes it.

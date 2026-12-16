@@ -56,6 +56,19 @@ docker compose up -d             # Redis 7.4 + TimescaleDB 2.17 (pg16), bound to
 | [docs/branching.md](docs/branching.md) | Definition of the branch tag (parallel branches, spikes, merge gates) |
 | [docs/commits.md](docs/commits.md) | Staggered commit convention |
 
+## Monitoring
+
+Self-hosted Prometheus and Grafana (free OSS images, no accounts) chart feed freshness, throughput, arrival predictions, p50/p99 stream-to-commit latency, Redis stream lag, errors and uptime. Both run **on localhost only**: Grafana at http://127.0.0.1:3000 and Prometheus at http://127.0.0.1:9090. They are never exposed through the proxy or the public tunnel, and the workers' `/metrics` ports aren't published. On the Mac, after pulling:
+
+```sh
+cd ~/grt-deploy && git pull --ff-only
+ops/init-env.sh   # adds a generated GRT_GRAFANA_ADMIN_PASSWORD to .env
+ops/box-up.sh     # starts prometheus + grafana (compose profile "monitoring")
+curl -fsS http://127.0.0.1:9090/-/ready && open http://127.0.0.1:3000
+```
+
+Uptime is measured against wall-clock time. It is the share of 1-minute buckets in the selected range that have their own sample showing fresh data, so minutes when the Mac was asleep and nothing was recorded count as down rather than being skipped. Definitions, the exact queries and the metric list: [docs/deploy.md §12](docs/deploy.md#12-monitoring-prometheus--grafana-localhost-only).
+
 ## Live feeds (no API key)
 
 | Feed | URL |
