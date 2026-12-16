@@ -1,0 +1,1272 @@
+{
+  "uid": "grt-pipeline",
+  "title": "GRT pipeline",
+  "tags": [
+    "grt"
+  ],
+  "timezone": "America/Toronto",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "description": "Local-only monitoring for the unofficial GRT delay pipeline. No figures are hard-coded; every panel is a live Prometheus query. Definitions: docs/deploy.md (Monitoring) and docs/contracts.md (Ingest latency).",
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Uptime (wall-clock; no data counts as down)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Pipeline uptime: bus positions fresh",
+      "description": "Share of wall-clock minutes in the selected time range in which the newest committed bus_vp snapshot's header.timestamp was at most 90 s old. Minutes with no data at all (Mac asleep, Prometheus or the stack down) count as down, because the denominator is the range length in minutes, not the number of samples. Time before monitoring was first started also counts as down. Definition: docs/deploy.md, Monitoring.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "clamp_max(sum_over_time(((time() - max(max_over_time(grt_processor_last_header_timestamp_seconds{feed=\"bus_vp\"}[1m]))) < bool 90)[$__range:1m]) / ($__range_s / 60), 1)",
+          "legendFormat": "bus_vp",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Pipeline uptime: bus trip updates fresh",
+      "description": "Share of wall-clock minutes in the selected time range in which the newest committed bus_tu snapshot's header.timestamp was at most 90 s old. Minutes with no data at all (Mac asleep, Prometheus or the stack down) count as down, because the denominator is the range length in minutes, not the number of samples. Time before monitoring was first started also counts as down. Definition: docs/deploy.md, Monitoring.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "clamp_max(sum_over_time(((time() - max(max_over_time(grt_processor_last_header_timestamp_seconds{feed=\"bus_tu\"}[1m]))) < bool 90)[$__range:1m]) / ($__range_s / 60), 1)",
+          "legendFormat": "bus_tu",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Processor scrape uptime",
+      "description": "Share of wall-clock minutes in the selected time range in which Prometheus scraped the processor's /metrics successfully at least once. Minutes with no data at all (Mac asleep, Prometheus or the stack down) count as down, because the denominator is the range length in minutes, not the number of samples. Time before monitoring was first started also counts as down. Definition: docs/deploy.md, Monitoring.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "clamp_max(sum_over_time((max(max_over_time(up{job=\"processor\"}[1m])) == bool 1)[$__range:1m]) / ($__range_s / 60), 1)",
+          "legendFormat": "processor",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "API scrape uptime",
+      "description": "Share of wall-clock minutes in the selected time range in which Prometheus scraped the API's /metrics successfully at least once. Minutes with no data at all (Mac asleep, Prometheus or the stack down) count as down, because the denominator is the range length in minutes, not the number of samples. Time before monitoring was first started also counts as down. Definition: docs/deploy.md, Monitoring.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "clamp_max(sum_over_time((max(max_over_time(up{job=\"api\"}[1m])) == bool 1)[$__range:1m]) / ($__range_s / 60), 1)",
+          "legendFormat": "api",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Arrival predictions, last 7 days",
+      "description": "increase() of grt_processor_predictions_total over the last 7 days: stop_arrival_facts rows with a prediction, summed per committed live snapshot (the same count as ingest_timings.predictions). Prometheus extrapolates increase(), so treat it as approximate; the stored weekly count comes from `grt-latency` (docs/contracts.md).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "sum(increase(grt_processor_predictions_total[7d]))",
+          "legendFormat": "predictions",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "Feed freshness",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Age of newest committed snapshot (header.timestamp)",
+      "description": "time() minus header.timestamp (GRT's clock) of the newest snapshot the processor committed, per feed. Above 90 s the /health endpoint reports the feed as stale. Gaps mean no scrape (Mac asleep or stack down).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "time() - grt_processor_last_header_timestamp_seconds",
+          "legendFormat": "{{feed}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Age of newest published fetch (poller)",
+      "description": "time() minus the recorder fetch time of the newest snapshot the poller published to Redis, per feed (recorder clock vs Prometheus clock).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "time() - grt_poller_last_published_fetch_timestamp_seconds",
+          "legendFormat": "{{feed}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Throughput",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Snapshots published to Redis per minute",
+      "description": "60 \u00d7 rate(grt_poller_published_total[5m]) per feed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "60 * sum by (feed) (rate(grt_poller_published_total[5m]))",
+          "legendFormat": "{{feed}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Snapshots committed per minute",
+      "description": "60 \u00d7 rate(grt_processor_snapshots_total[5m]) per feed (live stream path only).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 15,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "60 * sum by (feed) (rate(grt_processor_snapshots_total[5m]))",
+          "legendFormat": "{{feed}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Arrival predictions written per hour",
+      "description": "increase(grt_processor_predictions_total[1h]) per feed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 15,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "sum by (feed) (increase(grt_processor_predictions_total[1h]))",
+          "legendFormat": "{{feed}}",
+          "refId": "A",
+          "range": true,
+          "instant": false,
+          "interval": "1h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Processing latency (stream read to DB commit)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Stream to commit, p50 / p99",
+      "description": "Redis XADD (the stream entry ID, Redis clock) to the processor's COMMIT (processor clock): ingest_timings committed_at \u2212 published_at. Both clocks are in the same Docker VM or host. histogram_quantile() over 5-minute bucket rates, so values are interpolated within histogram buckets; exact nearest-rank percentiles come from `grt-latency` (docs/contracts.md, Ingest latency).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(grt_processor_stream_to_commit_seconds_bucket[5m])))",
+          "legendFormat": "p50",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(grt_processor_stream_to_commit_seconds_bucket[5m])))",
+          "legendFormat": "p99",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Processor transaction, p50 / p99",
+      "description": "Processor start to COMMIT on a monotonic clock (ingest_timings process_ms); no clock skew possible. histogram_quantile() over 5-minute bucket rates, so values are interpolated within histogram buckets; exact nearest-rank percentiles come from `grt-latency` (docs/contracts.md, Ingest latency).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 24,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(grt_processor_process_seconds_bucket[5m])))",
+          "legendFormat": "p50",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(grt_processor_process_seconds_bucket[5m])))",
+          "legendFormat": "p99",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Fetch to commit (ingest latency), p50 / p99",
+      "description": "Recorder fetch_unix_ms to COMMIT: ingest_timings committed_at \u2212 fetched_at. Includes the poller's 15 s rescan, so expect seconds. On the Mac this compares the macOS clock (launchd recorder) with the Docker VM clock. histogram_quantile() over 5-minute bucket rates, so values are interpolated within histogram buckets; exact nearest-rank percentiles come from `grt-latency` (docs/contracts.md, Ingest latency).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 24,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(grt_processor_fetch_to_commit_seconds_bucket[5m])))",
+          "legendFormat": "p50",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(grt_processor_fetch_to_commit_seconds_bucket[5m])))",
+          "legendFormat": "p99",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "row",
+      "title": "Redis streams",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Consumer group lag and pending",
+      "description": "XINFO GROUPS per stream, sampled after each poller pass: lag = entries not yet delivered to the group, pending = delivered but not acknowledged.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "grt_stream_group_lag",
+          "legendFormat": "lag {{stream}} {{group}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "grt_stream_group_pending",
+          "legendFormat": "pending {{stream}} {{group}}",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Stream length",
+      "description": "XLEN per stream (trimmed to about 500 entries by the poller).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 33,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "grt_stream_length",
+          "legendFormat": "{{stream}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "row",
+      "title": "Errors",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Pipeline errors per hour",
+      "description": "Undecodable stream entries acknowledged without processing, archive files the poller skipped (empty or unreadable), and latencies below zero (clock skew; counted instead of observed).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "sum by (stream) (increase(grt_processor_undecodable_total[1h]))",
+          "legendFormat": "undecodable {{stream}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "sum by (feed, reason) (increase(grt_poller_skipped_total[1h]))",
+          "legendFormat": "skipped {{feed}} {{reason}}",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "sum by (feed, stage) (increase(grt_processor_negative_latency_total[1h]))",
+          "legendFormat": "negative {{stage}} {{feed}}",
+          "refId": "C",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "API requests per minute by status",
+      "description": "60 \u00d7 rate(grt_api_requests_total[5m]) by status code. Requests reach the API through the local proxy and the tunnel.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 42,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "60 * sum by (status) (rate(grt_api_requests_total[5m]))",
+          "legendFormat": "{{status}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "API p99 duration by route",
+      "description": "histogram_quantile(0.99) of grt_api_request_duration_seconds over 5 minutes, by route template.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 42,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le, route) (rate(grt_api_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{route}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "Scrapes",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Scrape success (up) per job",
+      "description": "1 = Prometheus scraped the job's /metrics, 0 = the scrape failed. Gaps mean Prometheus itself wasn't running (Mac asleep or stack down), which the uptime stats count as down.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grt-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grt-prometheus"
+          },
+          "expr": "up",
+          "legendFormat": "{{job}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    }
+  ]
+}

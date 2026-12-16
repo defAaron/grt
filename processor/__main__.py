@@ -17,13 +17,84 @@ from pathlib import Path
 
 import psycopg
 from google.protobuf.message import DecodeError
+from prometheus_client import Counter as Total
+from prometheus_client import Gauge, Histogram
 
+from common import metrics
 from common.contracts import deserialize
 from ingest.parse import parse_feed
 from processor.process import STATIC_FEED, process_snapshot
 
 FEEDS = tuple(STATIC_FEED)  # bus_tu, ion_tu, bus_vp, ion_vp
 STREAMS = ("grt.tu", "grt.vp")
+
+# Live-path metrics (docs/deploy.md, "Monitoring"); the same timestamps as ingest_timings
+# (docs/contracts.md, "Ingest latency"). Archive replays are not counted.
+SNAPSHOTS = Total("grt_processor_snapshots", "Snapshots committed to TimescaleDB from the stream", ["feed"])
+PREDICTIONS = Total(
+    "grt_processor_predictions",
+    "stop_arrival_facts rows with a prediction, summed per committed snapshot",
+    ["feed"],
+)
+UNDECODABLE = Total("grt_processor_undecodable", "Stream entries acknowledged without processing", ["stream"])
+LAST_HEADER = Gauge(
+    "grt_processor_last_header_timestamp_seconds",
+    "header.timestamp (GRT clock) of the newest committed snapshot",
+    ["feed"],
+)
+LAST_FETCH = Gauge(
+    "grt_processor_last_fetch_timestamp_seconds",
+    "Recorder fetch time of the newest committed snapshot",
+    ["feed"],
+)
+LAST_COMMIT = Gauge(
+    "grt_processor_last_commit_timestamp_seconds", "When the newest snapshot committed", ["feed"]
+)
+STREAM_TO_COMMIT = Histogram(
+    "grt_processor_stream_to_commit_seconds",
+    "Redis XADD (stream entry ID) to COMMIT; ingest_timings committed_at - published_at",
+    ["feed"],
+    buckets=(0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 900),
+)
+PROCESS = Histogram(
+    "grt_processor_process_seconds",
+    "Processor start to COMMIT on a monotonic clock; ingest_timings process_ms",
+    ["feed"],
+    buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30),
+)
+FETCH_TO_COMMIT = Histogram(
+    "grt_processor_fetch_to_commit_seconds",
+    "Recorder fetch to COMMIT (ingest latency); ingest_timings committed_at - fetched_at",
+    ["feed"],
+    buckets=(1, 2.5, 5, 10, 15, 20, 30, 45, 60, 120, 300, 900, 3600),
+)
+NEGATIVE = Total(
+    "grt_processor_negative_latency",
+    "Latencies below zero (clock skew between hosts or containers), counted instead of observed",
+    ["feed", "stage"],
+)
+
+
+def observe(
+    feed, fetch_unix_ms, header_unix_s, published_ms, started, committed, process_ms, predictions
+) -> None:
+    """Update the live-path metrics for one committed snapshot. Never raises."""
+    with metrics.guard("processor metrics"):
+        SNAPSHOTS.labels(feed).inc()
+        if predictions:
+            PREDICTIONS.labels(feed).inc(predictions)
+        LAST_HEADER.labels(feed).set(header_unix_s)
+        LAST_FETCH.labels(feed).set(fetch_unix_ms / 1000)
+        LAST_COMMIT.labels(feed).set(committed)
+        PROCESS.labels(feed).observe(max(process_ms, 0) / 1000)
+        stages = [("fetch_to_commit", FETCH_TO_COMMIT, committed - fetch_unix_ms / 1000)]
+        if published_ms is not None:
+            stages.append(("stream_to_commit", STREAM_TO_COMMIT, committed - published_ms / 1000))
+        for stage, histogram, seconds in stages:
+            if seconds < 0:
+                NEGATIVE.labels(feed, stage).inc()
+            else:
+                histogram.labels(feed).observe(seconds)
 
 
 def archive_snapshots(archive: Path, days: list[str]):
@@ -150,6 +221,7 @@ def consume(conn, redis_url: str, group: str, consumer: str) -> None:
                         snapshot = deserialize(stream, fields)
                     except (ValueError, KeyError) as exc:
                         print(f"ack undecodable {stream} {entry}: {exc}", file=sys.stderr)
+                        metrics.safe("undecodable", lambda s=stream: UNDECODABLE.labels(s).inc())
                     else:
                         # conn is in autocommit mode, so process_snapshot's transaction has
                         # committed when it returns: committed is the time COMMIT came back.
@@ -157,7 +229,7 @@ def consume(conn, redis_url: str, group: str, consumer: str) -> None:
                         predictions = process_snapshot(conn, snapshot.feed, snapshot.payload)
                         process_ms = (time.monotonic() - tick) * 1000
                         committed = time.time()
-                        timings.record(
+                        timing = (
                             snapshot.feed,
                             snapshot.fetch_unix_ms,
                             snapshot.payload.header.timestamp,
@@ -167,6 +239,8 @@ def consume(conn, redis_url: str, group: str, consumer: str) -> None:
                             process_ms,
                             predictions,
                         )
+                        timings.record(*timing)
+                        observe(*timing)
                     client.xack(stream, group, entry)
 
 
@@ -186,6 +260,7 @@ def main():
                 parser.error("--archive needs at least one --day")
             print(dict(replay(conn, args.archive, args.day)), flush=True)
         else:
+            metrics.serve_from_env()
             consume(conn, args.redis_url, args.group, args.consumer)
 
 

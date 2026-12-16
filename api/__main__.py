@@ -8,6 +8,7 @@ import argparse
 import uvicorn
 
 from api.app import create_app
+from common import metrics
 
 
 def main():
@@ -15,6 +16,7 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
+    metrics.serve_from_env()  # /metrics on its own port, never through the app
     uvicorn.run(create_app(), host=args.host, port=args.port)
 
 

@@ -7,7 +7,7 @@ source "$(dirname "$0")/box-lib.sh"
 echo "host: $OS ($(uname -m)); repo $REPO; state $RUN_DIR; compose project $COMPOSE_PROJECT_NAME"
 if dockerd_up; then
   echo "docker: running"
-  "${COMPOSE[@]}" --profile recorder ps --format 'table {{.Service}}\t{{.Status}}'
+  "${COMPOSE[@]}" --profile recorder --profile monitoring ps --format 'table {{.Service}}\t{{.Status}}'
 else
   echo "docker: NOT running (run ops/box-up.sh)"
 fi

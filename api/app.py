@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from api.metrics import install as install_metrics
 from api.schemas import FeedAge, Health, Realized, Stop, Upcoming, Vehicle, Vehicles
 from quality.watchdog import STALE_SECONDS
 
@@ -94,6 +95,7 @@ def create_app(conninfo: str = "", clock: Callable[[], datetime] | None = None) 
         description="Live GRT bus and ION positions and delays computed against the static schedule.",
         lifespan=lifespan,
     )
+    install_metrics(app)
 
     def latest(conn, kind: str, feed: str) -> datetime | None:
         return conn.execute(LATEST[kind], (feed,)).fetchone()["max"]

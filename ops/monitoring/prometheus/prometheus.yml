@@ -1,0 +1,21 @@
+# Prometheus scrape config, macOS / bridge network (docker-compose.prod.yml): workers are reached by service name.
+# Keep the job names and ports in step with the other variant and docker-compose.prod.yml
+# (GRT_METRICS_PORT per worker). Parsed and checked by tests/test_monitoring_config.py. docs/deploy.md, "Monitoring".
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: poller
+    static_configs:
+      - targets: ["poller:9811"]
+  - job_name: processor
+    static_configs:
+      - targets: ["processor:9812"]
+  - job_name: api
+    static_configs:
+      - targets: ["api:9813"]
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

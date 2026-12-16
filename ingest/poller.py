@@ -9,9 +9,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from google.protobuf.message import DecodeError
+from prometheus_client import Counter as Total
+from prometheus_client import Gauge
 from redis import Redis
 from redis.exceptions import ResponseError
 
+from common import metrics
 from common.contracts import STREAMS
 from ingest.parse import stream_record
 
@@ -26,6 +29,43 @@ redis.call('SADD', KEYS[2], ARGV[1])
 return 1
 """
 MAXLEN = 500  # ~2 h of grt.tu at the recorder's cadence
+
+# Metrics (docs/deploy.md, "Monitoring"). Updates never raise into the publishing loop.
+PUBLISHED = Total("grt_poller_published", "Archive snapshots published to Redis", ["feed"])
+SKIPPED = Total("grt_poller_skipped", "Archive files skipped as empty or unreadable", ["feed", "reason"])
+LAST_FETCH = Gauge(
+    "grt_poller_last_published_fetch_timestamp_seconds",
+    "Recorder fetch time (fetch_unix_ms) of the newest snapshot published, per feed",
+    ["feed"],
+)
+SCANS = Total("grt_poller_scans", "Completed archive passes")
+LAST_SCAN = Gauge("grt_poller_last_scan_timestamp_seconds", "When the last archive pass finished")
+STREAM_LENGTH = Gauge("grt_stream_length", "Entries in the Redis stream (XLEN)", ["stream"])
+GROUP_LAG = Gauge(
+    "grt_stream_group_lag", "Entries not yet delivered to the group (XINFO GROUPS lag)", ["stream", "group"]
+)
+GROUP_PENDING = Gauge(
+    "grt_stream_group_pending",
+    "Entries delivered but not acknowledged (XINFO GROUPS pending)",
+    ["stream", "group"],
+)
+
+
+def _text(value) -> str:
+    return value.decode() if isinstance(value, bytes) else str(value)
+
+
+def record_stream_stats(client: Redis) -> None:
+    """Stream length and every consumer group's lag and pending count. Best effort."""
+    for stream in sorted({stream for stream, _ in STREAMS.values()}):
+        metrics.safe("stream length", lambda s=stream: STREAM_LENGTH.labels(s).set(client.xlen(s)))
+        with metrics.guard("stream groups"):
+            for info in client.xinfo_groups(stream):
+                info = {_text(k): v for k, v in info.items()}
+                group = _text(info["name"])
+                GROUP_PENDING.labels(stream, group).set(info.get("pending") or 0)
+                if info.get("lag") is not None:  # Redis reports nil when it can't tell
+                    GROUP_LAG.labels(stream, group).set(info["lag"])
 
 
 def ensure_groups(client: Redis, group: str) -> None:
@@ -91,9 +131,15 @@ def publish_once(
         if reason:
             client.sadd(f"{stream}:skipped:v1", key)
             skipped[reason] += 1
+            metrics.safe("poller skipped", lambda f=feed, r=reason: SKIPPED.labels(f, r).inc())
             continue
         args = [value for pair in record.fields().items() for value in pair]
-        published += client.eval(PUBLISH, 2, stream, seen, key, maxlen, *args)
+        added = client.eval(PUBLISH, 2, stream, seen, key, maxlen, *args)
+        published += added
+        if added:
+            with metrics.guard("poller published"):
+                PUBLISHED.labels(feed).inc()
+                LAST_FETCH.labels(feed).set(timestamp / 1000)
     return published
 
 
@@ -106,11 +152,16 @@ def main():
     parser.add_argument("--since-ms", type=int, default=0, help="skip files fetched before this time")
     parser.add_argument("--maxlen", type=int, default=MAXLEN, help="approximate entries kept per stream")
     args = parser.parse_args()
+    metrics.serve_from_env()
     with Redis.from_url(args.redis_url) as client:
         while True:
             skipped = Counter()
             published = publish_once(args.archive, client, args.group, skipped, args.since_ms, args.maxlen)
             print(f"Published {published} snapshots, skipped {dict(skipped)}", flush=True)
+            with metrics.guard("poller scan"):
+                SCANS.inc()
+                LAST_SCAN.set(time.time())
+            record_stream_stats(client)
             if not args.watch:
                 break
             time.sleep(15)

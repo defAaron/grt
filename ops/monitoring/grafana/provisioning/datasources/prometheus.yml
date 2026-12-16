@@ -1,0 +1,13 @@
+# Grafana data source, provisioned as code. GRT_PROMETHEUS_URL is set per host in
+# docker-compose.prod.yml (http://prometheus:9090) and docker-compose.linux.yml (127.0.0.1).
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: grt-prometheus
+    type: prometheus
+    access: proxy
+    url: ${GRT_PROMETHEUS_URL}
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 15s
