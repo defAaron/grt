@@ -20,6 +20,7 @@ dependencies = [
 [project.scripts]
 grt-fetch = "ingest.fetch:main"
 grt-baseline = "model.baseline:main"
+grt-latency = "quality.ingest_latency:main"
 
 [dependency-groups]
 dev = [
