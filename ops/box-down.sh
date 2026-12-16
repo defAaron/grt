@@ -10,7 +10,7 @@ source "$(dirname "$0")/box-lib.sh"
 for name in tunnel backup caffeinate; do stop_pidfile "$name"; done
 for pid in $(pids_matching "^$CLOUDFLARED tunnel"); do kill "$pid" && log "stopped cloudflared (pid $pid)"; done
 if dockerd_up; then
-  "${COMPOSE[@]}" --profile recorder stop
+  "${COMPOSE[@]}" --profile recorder --profile monitoring stop
   log "stack stopped (data kept)"
   if [[ ${1:-} == --docker ]]; then
     if [[ $OS == Darwin ]]; then

@@ -25,6 +25,8 @@ if [[ $OS == Darwin ]]; then
   BACKUP_DIR=${GRT_BACKUP_DIR:-$HOME/grt-backups}
   # The launchd agent local.grt.recorder writes ~/grt-archive; the stack only reads it.
   RUN_RECORDER=${GRT_RUN_RECORDER:-0}
+  # Prometheus + Grafana on 127.0.0.1 (docs/deploy.md, "Monitoring"); GRT_MONITORING=0 turns it off.
+  MONITORING=${GRT_MONITORING:-1}
   # Not `grt`: that is the dev stack's project (docker-compose.yml), whose volumes hold the dev DB.
   PROJECT=${GRT_COMPOSE_PROJECT:-grt-prod}
   COMPOSE_FILES=(-f "$REPO/docker-compose.prod.yml")
@@ -36,6 +38,7 @@ else
   WEB_DIST=${GRT_WEB_DIST:-$REPO/web/dist}
   BACKUP_DIR=${GRT_BACKUP_DIR:-/workspace/grt-backups}
   RUN_RECORDER=${GRT_RUN_RECORDER:-1}
+  MONITORING=${GRT_MONITORING:-0} # backup box: opt in with GRT_MONITORING=1
   DOCKER_ROOT=${GRT_DOCKER_ROOT:-/workspace/grt-docker} # images and volumes (the DB) on /workspace
   # The box's prod stack has run as project `grt` since 6 Dec (volumes grt_timescale-data, ...);
   # keep that name so restarts reattach to the same volumes.
@@ -62,7 +65,16 @@ if [[ $OS == Darwin && $PROJECT == grt ]]; then
   echo "volumes hold the dev database. Unset GRT_COMPOSE_PROJECT (default grt-prod)." >&2
   exit 1
 fi
-if [[ $RUN_RECORDER == 1 ]]; then export COMPOSE_PROFILES=recorder; else unset COMPOSE_PROFILES; fi
+# Compose profiles: `recorder` (the stack writes the archive) and `monitoring` (Prometheus + Grafana).
+# Monitoring needs GRT_GRAFANA_ADMIN_PASSWORD (ops/init-env.sh adds one); without it, it stays off.
+if [[ $MONITORING == 1 && -z ${GRT_GRAFANA_ADMIN_PASSWORD:-} ]]; then
+  echo "monitoring off: GRT_GRAFANA_ADMIN_PASSWORD is empty in .env (run ops/init-env.sh to add one)" >&2
+  MONITORING=0
+fi
+profiles=""
+[[ $RUN_RECORDER == 1 ]] && profiles=recorder
+[[ $MONITORING == 1 ]] && profiles=${profiles:+$profiles,}monitoring
+if [[ -n $profiles ]]; then export COMPOSE_PROFILES=$profiles; else unset COMPOSE_PROFILES; fi
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
@@ -72,6 +84,7 @@ log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 SUDO_KEEP=COMPOSE_PROJECT_NAME,COMPOSE_PROFILES,GRT_COMPOSE_PROJECT,GRT_UID,GRT_GID,GRT_ARCHIVE_DIR
 SUDO_KEEP=$SUDO_KEEP,GRT_WEB_DIST,GRT_HTTP_PORT,GRT_POLLER_SINCE_MS,GRT_DB,GRT_ALERT_WEBHOOK
 SUDO_KEEP=$SUDO_KEEP,GRT_HEALTHCHECK_URL,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,PGPASSWORD
+SUDO_KEEP=$SUDO_KEEP,GRT_GRAFANA_ADMIN_PASSWORD
 if docker info >/dev/null 2>&1 || [[ $OS == Darwin ]]; then
   DOCKER=(docker)
 else

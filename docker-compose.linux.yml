@@ -18,10 +18,14 @@ services:
     network_mode: host
     command: [ingest.poller, --archive, /archive, --redis-url, redis://127.0.0.1:6379/0, --watch,
               --since-ms, "${GRT_POLLER_SINCE_MS:-0}"]
+    environment:
+      GRT_METRICS_ADDR: 127.0.0.1
   processor:
     network_mode: host
     command: [processor, --redis-url, redis://127.0.0.1:6379/0, --consumer, prod]
-    environment: *host-pg
+    environment:
+      <<: *host-pg
+      GRT_METRICS_ADDR: 127.0.0.1
   static-refresh:
     network_mode: host
     environment: *host-pg
@@ -31,7 +35,9 @@ services:
   api:
     network_mode: host
     command: [api, --host, 127.0.0.1, --port, "8000"]
-    environment: *host-pg
+    environment:
+      <<: *host-pg
+      GRT_METRICS_ADDR: 127.0.0.1
   proxy:
     network_mode: host
     ports: !reset []
@@ -39,3 +45,21 @@ services:
       GRT_LISTEN_PORT: ${GRT_HTTP_PORT:-8080}
       GRT_BIND: 127.0.0.1
       GRT_API_UPSTREAM: 127.0.0.1:8000
+  # Monitoring (profile `monitoring`, opt-in here with GRT_MONITORING=1): host network, 127.0.0.1.
+  prometheus:
+    network_mode: host
+    ports: !reset []
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=90d
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - ./ops/monitoring/prometheus/prometheus.linux.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+  grafana:
+    network_mode: host
+    ports: !reset []
+    environment:
+      GRT_PROMETHEUS_URL: http://127.0.0.1:9090
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
