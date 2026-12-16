@@ -206,7 +206,7 @@ Run `ops/smoke.sh` (it defaults to the quick-tunnel URL), `ops/smoke.sh http://1
 - [ ] **Containers:** `ops/box-status.sh` shows redis, timescale, api and proxy `healthy`, and poller, processor, static-refresh and watchdog `Up`. On the Mac there is **no** recorder container.
 - [ ] **Archive writer:** `ops/box-status.sh` says `archive writer: external (GRT_RUN_RECORDER=0)` with launchd `state = running`, and doesn't warn about a stack recorder.
 - [ ] **Heartbeat fresh, and stays fresh for hours:** `smoke.sh` reports `heartbeat.ok: true`. That means the age is ≤ 120 s **and** the last cycle fetched at least one feed (the recorder writes a heartbeat even when every fetch fails). New files keep appearing: `find ~/grt-archive/rt -mmin -5 -type f | wc -l`.
-- [ ] **Expiry check:** `static.bus_static.service_end` is `"2027-01-03"` (or later, once GRT publishes the next zip). The watchdog pages 7 days before the end, about 27 Dec.
+- [ ] **Expiry check:** `static.bus_static.service_end` is `"2027-04-25"` (or later, once GRT publishes the next zip). The watchdog pages 7 days before the end, about 18 Apr 2027.
 - [ ] **Test alert** (once `GRT_ALERT_WEBHOOK` is set): `ops/smoke.sh "$(cat ~/grt-deploy-state/tunnel-url.txt)" --test-alert` reports `test_alert.delivered: true`, and a `[TEST] grt deploy check` message appears in the channel.
 - [ ] **Tunnel:** `cat ~/grt-deploy-state/tunnel-status.txt` says `CONNECTED`.
 - [ ] **API over HTTPS:** `<base-url>/api/health` returns `"database": true`. `"status": "ok"` means the feeds are fresh.

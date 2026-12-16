@@ -24,10 +24,10 @@ Base URL: `https://webapps.regionofwaterloo.ca/api/grt-routes`
 
 | Feed | URL | Notes |
 | --- | --- | --- |
-| Bus | `.../api/staticfeeds/1` | 52 routes, 2,271 stops, 9,323 trips. Has `calendar_dates` only. The 25 Nov sample's service ended 20 Dec 2026; the zip GRT published on 30 Nov runs to **3 Jan 2027**. |
+| Bus | `.../api/staticfeeds/1` | 52 routes, 2,271 stops, 9,323 trips. Has `calendar_dates` only. The 25 Nov sample's service ended 20 Dec 2026, and the zip GRT published on 30 Nov ran to 3 Jan 2027. The zips captured on 12 and 14 Dec 2026 run to **25 Apr 2027** (the 14 Dec zip has 53 routes, 2,306 stops and 34,555 trips). |
 | ION | `.../api/staticfeeds/2` | Route 301, 32 stops, 473 trips. Valid to 3 Jul 2028. |
 
-Refresh at least daily. Alert when the max `calendar_dates` date is 7 days away or less, which for the 30 Nov zip happens around 27 Dec. Keep versioned snapshots.
+Refresh at least daily. Alert when the max `calendar_dates` date is 7 days away or less, which for the current zip (ends 25 Apr 2027) happens around 18 Apr 2027. Keep versioned snapshots.
 
 Historical static versions are on [Mobility Database](https://mobilitydatabase.org/) (mdb-3150 bus, mdb-3151 ION) and [Transitland](https://www.transit.land/). **No public historical GTFS-rt archive exists**, so our own recorder is the only training source.
 

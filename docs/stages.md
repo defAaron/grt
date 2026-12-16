@@ -1,6 +1,6 @@
 # Build stages
 
-These stages are derived from [plan.md §9](plan.md#9-build-first-milestones-25-november--24-december-2026). At about 5–6 h/day, **the launch build targets Sun 6 Dec 2026**, and the public launch is **Mon 7 Dec**, while classes are still on. *Rescheduled Fri 4 Dec: the build slipped two days because no GRT work was done after Tue 1 Dec, so Stage 4, the deploy and the UW page had not started. Was: build done Fri 4 Dec, launch Sat 5 Dec.* The project still ends **Thu 24 Dec**: after the build, the remaining time is monitoring, the next bus schedule (the current one ends 3 Jan 2027), training and evaluating the gradient-boosted tree, and recording measured results. Hours come from the plan's day-by-day tables and are estimates, not a quota. A stage tagged **`[orchestration]`** is worked using the rules in [orchestration.md](orchestration.md). Its **Task** block below is what goes into the template's `## Task` section.
+These stages are derived from [plan.md §9](plan.md#9-build-first-milestones-25-november--24-december-2026). At about 5–6 h/day, **the launch build targets Sun 6 Dec 2026**, and the public launch is **Mon 7 Dec**, while classes are still on. *Rescheduled Fri 4 Dec: the build slipped two days because no GRT work was done after Tue 1 Dec, so Stage 4, the deploy and the UW page had not started. Was: build done Fri 4 Dec, launch Sat 5 Dec.* The project still ends **Thu 24 Dec**: after the build, the remaining time is monitoring, the next bus schedule (the current one ends 25 Apr 2027), training and evaluating the gradient-boosted tree, and recording measured results. Hours come from the plan's day-by-day tables and are estimates, not a quota. A stage tagged **`[orchestration]`** is worked using the rules in [orchestration.md](orchestration.md). Its **Task** block below is what goes into the template's `## Task` section.
 
 A stage tagged **`[branch]`** is worked on parallel git branches with merge gates, following [branching.md](branching.md). Its **Branch plan** below is a draft of the JSON plan that file requires.
 
@@ -14,7 +14,7 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 | 1. Scaffold + fetch CLI | Wed 25 Nov | ~7 | — | — | Light boilerplate with a single owner. Scaffolding touches every top-level path, so parallel branches would collide. *(Done.)* |
 | 2. Ingest core | Thu 26 – Sun 29 Nov | ~17–21 | **`[orchestration]`** | **`[branch]`** | The heaviest block: schema, poller, static refresh, processor, backfill. These split cleanly once the schema and stream contracts are fixed. The realized-arrival rule is uncertain enough to need a **spike** against the recorded archive. *(Done Mon 30 Nov, one day late.)* |
 | 3. Tests, CI, watchdog | Sun 29 – Mon 30 Nov | ~8–9 | **`[orchestration]`** | **`[branch]`** | Many independent test suites and alert rules, packed into about a day and a half. Proving that CI actually blocks a bad merge needs an **isolated test** branch that is designed to fail. *(Done Mon 30 Nov, except live webhook paging, which needs a webhook URL.)* |
-| 4. API, map, observability, cutover | Core: Sat 5 Dec (was Tue 1 – Thu 3 Dec); cutover check: when GRT publishes the next bus zip, before 3 Jan | ~6 core (was ~15–18; Grafana cut to a minimal panel or deferred); cutover check ~2–3 | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. A static cutover is risky (the 30 Nov one brought a feed `start_date` bug), so the next one gets a **spike** before any fix lands. |
+| 4. API, map, observability, cutover | Core: Sat 5 Dec (was Tue 1 – Thu 3 Dec); cutover check: when GRT publishes the next bus zip, before 25 Apr 2027 | ~6 core (was ~15–18; Grafana cut to a minimal panel or deferred); cutover check ~2–3 | **`[orchestration]`** | **`[branch]`** | API, frontend, and metrics share only the API contract. A static cutover is risky (the 30 Nov one brought a feed `start_date` bug), so the next one gets a **spike** before any fix lands. |
 | 5a. Deploy | Sun 6 Dec (was Fri 4 Dec) | ~6, shared with 5d | — | — | Sequential ops: Aaron's Mac is the public host (awake-only) behind a Cloudflare Tunnel; the Linux box stack is the backup recorder (no VPS; everything free). Done on one `feat/deploy` branch. |
 | 5b. Baseline model + model card | v0 Mon 7 Dec (was Sat 5 Dec); scoring in the harness Fri 18 – Mon 21 Dec; final Wed 23 Dec, card Thu 24 Dec | ~2 (v0), then shared with 5c | — | — | One sequential chain: labels, split, baseline, eval, card. |
 | 5c. Gradient-boosted tree | Harness and features Fri 18 – Mon 21 Dec; train and benchmark Wed 23 Dec; model card Thu 24 Dec (preliminary); January in-term re-evaluation from Mon 11 Jan 2027 | Not yet estimated for 18–21 Dec; then shared with 5b wrap-up | **`[orchestration]`** | **`[branch]`** | Train a small tree and benchmark it against GRT and the historical baseline on the same held-out arrivals. |
@@ -26,14 +26,14 @@ A stage tagged **`[branch]`** is worked on parallel git branches with merge gate
 | --- | --- | ---: | --- |
 | Launch | Mon 7 Dec (was Sat 5 Dec) | ~3–4 | Public launch (Stage 5d) and baseline v0 (Stage 5b), with a model card marked *preliminary*. |
 | After launch | Tue 8 Dec (was Sun 6 – Tue 8 Dec) | ~1 | Launch bug fixes, recorder health. No new features. |
-| Exams, early | Wed 9 – Sun 13 Dec | ~2 | Recorder health and CI fixes; check new bus zips load. The 7-day expiry warning now fires about 27 Dec. |
-| Exams | Mon 14 – Thu 17 Dec | ~2–3 | Recorder health; polish. The bus schedule now ends 3 Jan 2027, not 20 Dec. If GRT publishes the next zip, run the Stage 4 cutover check. Last final: MATH135, Thu 17 Dec. |
+| Exams, early | Wed 9 – Sun 13 Dec | ~2 | Recorder health and CI fixes; check new bus zips load. The 7-day expiry warning now fires about 18 Apr 2027. |
+| Exams | Mon 14 – Thu 17 Dec | ~2–3 | Recorder health; polish. The bus schedule now ends 25 Apr 2027 (zips captured 12 and 14 Dec). If GRT publishes the next zip, run the Stage 4 cutover check. Last final: MATH135, Thu 17 Dec. |
 | Model build | Fri 18 – Mon 21 Dec | not yet estimated | Stage 5c: walk-forward evaluation harness (`feat/s5c-1`), matched lead-time scoring for the baseline, GRT, and the tree, and the schedule and live-feed features. |
-| Wrap-up | Tue 22 – Thu 24 Dec | ~4–6 | 22 Dec birthday, recorder check only. 23 Dec: train the tree and run the ION 301 / University of Waterloo Station comparison (Stages 5b–5c). 24 Dec: model card and frozen numbers, demo, README metrics, supported resume bullets. Before 24 Dec, confirm the expiry alert will page over the break (bus window ends 3 Jan). The model result is labelled *preliminary*. |
+| Wrap-up | Tue 22 – Thu 24 Dec | ~4–6 | 22 Dec birthday, recorder check only. 23 Dec: train the tree and run the ION 301 / University of Waterloo Station comparison (Stages 5b–5c). 24 Dec: model card and frozen numbers, demo, README metrics, supported resume bullets. Before 24 Dec, confirm the expiry alert will keep running after the project ends (bus window ends 25 Apr 2027). The model result is labelled *preliminary*. |
 | January re-evaluation | From Mon 11 Jan 2027 | not yet estimated | Planned, after the project end. Re-run the frozen Stage 5c harness on in-term January weekdays and replace the preliminary December figures in the model card. |
 | **Total** | **25 Nov – 24 Dec** | **~56–65** | Was ~65–79. Build days are Thu 26 Nov – Tue 1 Dec and Sat 5 – Sun 6 Dec; Wed 2 – Fri 4 Dec had no GRT work. Excludes the 18–21 Dec model build, which has no hour estimate yet. |
 
-**Never cut:** the recorder (Stage 0) or the static refresh (Stage 2/4; the bus window ends 3 Jan 2027). **Protect the 7 Dec launch next**, because term-time users are worth more than polish. If time slips, cut polish and optional model features before cutting time from the head-to-head evaluation. **No model work starts before Fri 18 Dec:** the deploy (Stage 5a) and the expiry alert take priority over it.
+**Never cut:** the recorder (Stage 0) or the static refresh (Stage 2/4; the bus window ends 25 Apr 2027). **Protect the 7 Dec launch next**, because term-time users are worth more than polish. If time slips, cut polish and optional model features before cutting time from the head-to-head evaluation. **No model work starts before Fri 18 Dec:** the deploy (Stage 5a) and the expiry alert take priority over it.
 
 ---
 
@@ -158,7 +158,7 @@ Total: 414,161 realized arrivals (369,452 stable drop-off, 44,709 STOPPED_AT); `
 
 Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the Mac's sleep gaps into ~10-minute gaps rather than closing them. Missing minutes barely change. 27 and 30 Nov still lack about 13 h of 15–30 s data, and 1 Dec about 9 h so far, but those hours now have a snapshot roughly every 10 minutes. Gaps with no file from either recorder remain: the longest is 24–61 min per day. Grokbot's poll interval needs checking if it is meant to be the 24/7 primary.
 
-- **New bus schedule.** Both recorders fetched a new bus GTFS on 30 Nov (grokbot 21:22 UTC, Mac 22:13 UTC; same SHA-256). It runs 2026-11-30 to **2027-01-03**. ION is unchanged (ends 2028-07-03). Loaded into `grt` and `grt_backfill`, the expiry rule now computes 2027-01-03 for bus, so the 13 Dec page will not fire. The 20 Dec hard date in `CLAUDE.md` and `docs/plan.md` is left as-is pending Aaron's decision. *Fri 4 Dec: Aaron agreed; both now use 3 Jan 2027.* Realtime from 30 Nov 21:22 UTC joins the new version.
+- **New bus schedule.** Both recorders fetched a new bus GTFS on 30 Nov (grokbot 21:22 UTC, Mac 22:13 UTC; same SHA-256). It runs 2026-11-30 to **2027-01-03**. ION is unchanged (ends 2028-07-03). Loaded into `grt` and `grt_backfill`, the expiry rule now computes 2027-01-03 for bus, so the 13 Dec page will not fire. The 20 Dec hard date in `CLAUDE.md` and `docs/plan.md` is left as-is pending Aaron's decision. *Fri 4 Dec: Aaron agreed; both now use 3 Jan 2027.* Realtime from 30 Nov 21:22 UTC joins the new version. *Tue 15 Dec: the recorder captured new bus zips on 12 and 14 Dec that run to **2027-04-25**. An offline check confirmed the static refresh's loader accepts the 14 Dec zip and the expiry rule computes 2027-04-25, so the alert fires about 18 Apr 2027.*
 - **Known issue: wrong `start_date` on the switch night.** Between 04:00 and 07:00 UTC on 1 Dec (late evening of 30 Nov in Toronto), the bus feed sent `start_date = 20261201` for 22 trips that were running on the 30 Nov service day. Those trips also run on 1 Dec in the new schedule, so the join succeeds and 620 trip-stops get a delay of about −86,400 s. Some of the 565 realized arrivals on service date 1 Dec before 08:00 UTC come from these trips. No other hour shows this. Not fixed yet; the processor trusts the feed's `start_date`. *Corrected Sat 5 Dec: it also happened on the nights of 26 and 27 Nov (248,956 stop facts and 1,608 realized arrivals more than 12 h off in `grt_backfill`, across bus and ION). Fixed in PR #21: observations more than 12 h from schedule stay unresolved. The existing rows were deleted from `grt_backfill`, and a re-check found none left.*
 
 **Task:**
@@ -397,7 +397,7 @@ Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the
 }
 ```
 
-## Stage 4: API, map, observability, cutover `[orchestration]` `[branch]` (core Sat 5 Dec, ~6 h, was Tue 1 – Thu 3 Dec; cutover check when GRT publishes the next bus zip, before 3 Jan)
+## Stage 4: API, map, observability, cutover `[orchestration]` `[branch]` (core Sat 5 Dec, ~6 h, was Tue 1 – Thu 3 Dec; cutover check when GRT publishes the next bus zip, before 25 Apr 2027)
 
 **Sat 5 Dec: Stage 4 core closed.** Built on `feat/s4-api` and `feat/s4-web` (not the `stage/4-…` integration branch, at Aaron's request). Both were merged after CI passed.
 
@@ -428,9 +428,9 @@ The Mac archive missed most of 3–5 Dec while the Mac slept, with gaps of up to
 > 1. `api/` FastAPI endpoints and contract tests.
 > 2. `web/` React + MapLibre live map and stop page, with the unofficial-project disclaimer and attribution.
 > 3. `ops/` Prometheus metrics (ingest_lag, write_lag, entities/bytes ingested, errors, gauges, stream pending, archive age) and Grafana dashboards.
-> 4. Static cutover check: confirm the next bus zip (after the window ending 3 Jan 2027) loads, re-verify the UW preset stop names, or fire a loud alert if GRT hasn't published it.
+> 4. Static cutover check: confirm the next bus zip (after the window ending 25 Apr 2027) loads, re-verify the UW preset stop names, or fire a loud alert if GRT hasn't published it.
 > Acceptance (core, by Sat 5 Dec; was Thu 3 Dec): the map, API, and live delays work end to end locally. Grafana is cut to a minimal freshness/expiry panel on Sun 6 Dec, or deferred; the tunnel preview with classmates is optional.
-> Acceptance (by Sun 20 Dec): a public URL (live since 7 Dec), a Grafana screenshot showing measured p50/p99, and either the next bus zip loaded or the expiry alert confirmed to page before 3 Jan.
+> Acceptance (by Sun 20 Dec): a public URL (live since 7 Dec), a Grafana screenshot showing measured p50/p99, and either the next bus zip loaded or the expiry alert confirmed to page before 25 Apr 2027.
 
 
 **Branch plan (draft):** re-check against the repo before executing. `merge_evaluations` gets filled in at merge time.
@@ -506,7 +506,7 @@ The Mac archive missed most of 3–5 Dec while the Mac slept, with gaps of up to
       "name": "spike/s4-4-static-cutover",
       "type": "spike",
       "base_branch": "stage/4-serve-observe",
-      "purpose": "Load the next bus zip (after 3 Jan) into a scratch DB; check trip_id overlap and joins; re-verify UW preset stop names.",
+      "purpose": "Load the next bus zip (after 25 Apr 2027) into a scratch DB; check trip_id overlap and joins; re-verify UW preset stop names.",
       "owned_paths_or_scope": [
         "spikes/s4-4/",
         "scratch database only"
@@ -543,7 +543,7 @@ Train a small gradient-boosted tree and compare its MAE with GRT and the histori
 
 **Preliminary result (Thu 24 Dec):** the model card labels the December comparison *preliminary* and states its sample size, coverage, and train and test dates.
 
-**January in-term re-evaluation (planned, from Mon 11 Jan 2027):** this is a planned step, not a fallback. After lectures resume, re-run the same frozen harness, lead time, and three predictors on held-out in-term January weekdays, training only on earlier days. Report holiday days as a separate slice. This needs the bus zip after 3 Jan to have loaded. The January result replaces the preliminary figures in the model card and is the one the resume bullet uses.
+**January in-term re-evaluation (planned, from Mon 11 Jan 2027):** this is a planned step, not a fallback. After lectures resume, re-run the same frozen harness, lead time, and three predictors on held-out in-term January weekdays, training only on earlier days. Report holiday days as a separate slice. The current bus zips run through 25 Apr 2027, so January is covered. The January result replaces the preliminary figures in the model card and is the one the resume bullet uses.
 
 **Branch plan (draft):** re-check against the repo before executing. `merge_evaluations` gets filled in at merge time.
 
