@@ -26,6 +26,7 @@ Everything is free: no VPS, no card, no paid service, no sign-up for the default
 | `docker-compose.linux.yml` | Linux-box override: host networking, everything on 127.0.0.1 |
 | `ops/caddy/Caddyfile` | The proxy |
 | `db/migrations/0004_compression.sql` | Timescale compression for chunks older than 14 days |
+| `db/migrations/0005_ingest_timings.sql` | `ingest_timings` hypertable for ingest latency ([contracts.md](contracts.md#ingest-latency)); additive and idempotent |
 
 Paths outside the repo:
 
@@ -272,6 +273,8 @@ It rebuilds and restarts only what changed. New migrations don't run on an exist
 ```sh
 docker compose -f docker-compose.prod.yml exec -T timescale psql -U grt -d grt -v ON_ERROR_STOP=1 < db/migrations/<file>.sql
 ```
+
+For example, `0005_ingest_timings.sql` only creates the new `ingest_timings` table and is safe to re-run. Apply it to the database the processor writes (`GRT_DB` if set, such as `grt_backfill`; change `-d`), then let `ops/box-up.sh` rebuild and restart the processor so it starts recording timings. Until it is applied, the new processor keeps ingesting and logs `ingest_timings missing` once. Report with `docker compose -f docker-compose.prod.yml exec processor /app/.venv/bin/python -m quality.ingest_latency --since <date> --until <date>`.
 
 **Rollback:**
 

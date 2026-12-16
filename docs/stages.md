@@ -420,6 +420,8 @@ Grokbot polls about once every 10 minutes, not every 15–30 s, so it splits the
 
 The Mac archive missed most of 3–5 Dec while the Mac slept, with gaps of up to 9.9 h. Grokbot's copy for those days hasn't been synced. `grt_backfill` now holds 633,743 realized arrivals and is 35 GB. Next: deploy to an always-on host (Stage 5a), so the recorder and pipeline stop depending on the Mac being awake.
 
+**Tue 15 Dec: ingest latency measurement (`feat/ingest-latency`).** Built on a single branch at Aaron's request, like the Stage 4 core, without Prometheus or Grafana. Migration `0005_ingest_timings.sql` adds the `ingest_timings` hypertable. The live processor writes one row per committed snapshot: recorder fetch time, Redis XADD time (from the entry ID), processor start and commit times, a monotonic processing duration, and the snapshot's prediction count. `uv run grt-latency --since … --until …` reports nearest-rank p50/p90/p99/max per stage and feed, plus weekly arrival-prediction counts from `stop_arrival_facts`. It is read-only. The definition, stages and clock caveats are in [contracts.md](contracts.md#ingest-latency). Ingest latency is fetch → commit, which includes the poller's 15 s rescan, so expect seconds; the millisecond stages are `process` and `stream_to_commit`. **No measured numbers yet:** the migration must be applied to the production database and the processor restarted, and timings only start after that.
+
 **Task:**
 > Goal: a shareable live map, real Grafana numbers, and a confirmed static cutover.
 > Repo: this repo; see docs/plan.md §6, §8, §11.
