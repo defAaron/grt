@@ -10,7 +10,9 @@ import argparse
 import gzip
 import socket
 import sys
+import time
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
@@ -72,7 +74,67 @@ def redis_client(redis_url: str):
     return Redis.from_url(redis_url, decode_responses=True, socket_timeout=SOCKET_TIMEOUT_S)
 
 
+# One row per live snapshot (db/migrations/0005_ingest_timings.sql). The first commit wins.
+RECORD_TIMING = """
+INSERT INTO ingest_timings (feed_type, fetched_at, header_timestamp, published_at, started_at,
+                            committed_at, process_ms, predictions)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (feed_type, fetched_at) DO NOTHING
+"""
+
+
+def _utc_ms(unix_ms: int | float) -> datetime:
+    return datetime.fromtimestamp(unix_ms / 1000, UTC)
+
+
+def entry_ms(entry: str) -> int | None:
+    """Milliseconds part of a Redis stream entry ID ("<ms>-<seq>"), set by the Redis server clock."""
+    try:
+        return int(entry.split("-", 1)[0])
+    except ValueError:
+        return None
+
+
+class TimingRecorder:
+    """Write ingest_timings rows without ever stopping ingest.
+
+    The snapshot is already committed when a timing is recorded, so a failure here only loses the
+    measurement. If the table is missing (0005 not applied yet), timings turn off after one warning.
+    """
+
+    def __init__(self, conn):
+        self.conn = conn
+        self.enabled = True
+
+    def record(
+        self, feed, fetch_unix_ms, header_unix_s, published_ms, started, committed, process_ms, predictions
+    ):
+        if not self.enabled:
+            return False
+        row = (
+            feed,
+            _utc_ms(fetch_unix_ms),
+            datetime.fromtimestamp(header_unix_s, UTC),
+            None if published_ms is None else _utc_ms(published_ms),
+            _utc_ms(started * 1000),
+            _utc_ms(committed * 1000),
+            process_ms,
+            predictions,
+        )
+        try:
+            self.conn.execute(RECORD_TIMING, row)
+        except psycopg.errors.UndefinedTable:
+            self.enabled = False
+            print("ingest_timings missing; apply db/migrations/0005_ingest_timings.sql", file=sys.stderr)
+            return False
+        except psycopg.Error as exc:
+            print(f"ingest timing not recorded for {feed} {fetch_unix_ms}: {exc}", file=sys.stderr)
+            return False
+        return True
+
+
 def consume(conn, redis_url: str, group: str, consumer: str) -> None:
+    timings = TimingRecorder(conn)
     with redis_client(redis_url) as client:
         start = "0"  # first re-read this consumer's unacknowledged entries, then new ones
         while True:
@@ -89,7 +151,22 @@ def consume(conn, redis_url: str, group: str, consumer: str) -> None:
                     except (ValueError, KeyError) as exc:
                         print(f"ack undecodable {stream} {entry}: {exc}", file=sys.stderr)
                     else:
-                        process_snapshot(conn, snapshot.feed, snapshot.payload)
+                        # conn is in autocommit mode, so process_snapshot's transaction has
+                        # committed when it returns: committed is the time COMMIT came back.
+                        started, tick = time.time(), time.monotonic()
+                        predictions = process_snapshot(conn, snapshot.feed, snapshot.payload)
+                        process_ms = (time.monotonic() - tick) * 1000
+                        committed = time.time()
+                        timings.record(
+                            snapshot.feed,
+                            snapshot.fetch_unix_ms,
+                            snapshot.payload.header.timestamp,
+                            entry_ms(entry),
+                            started,
+                            committed,
+                            process_ms,
+                            predictions,
+                        )
                     client.xack(stream, group, entry)
 
 
