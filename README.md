@@ -12,7 +12,7 @@ GRT's live GTFS-realtime feed gives predicted arrival times but doesn't say how 
 4. benchmarks a gradient-boosted delay model and a historical baseline against GRT's live ETAs
 5. serves an "Is my bus late?" page for UW students
 
-**Status:** Stage 0 is live: the raw recorder has been recording since 25 Nov 2026 on a laptop host, so there are gaps when it sleeps (see [recorder/README.md](recorder/README.md)). Measured as the share of 30-second slots with a recorded snapshot in the Mac's raw archive manifest, from 25 Nov 2026 2:56 PM ET to 15 Dec 2026, it recorded 55.3% of slots overall, 38.0% in the week of 30 Nov – 6 Dec and 66.6% in the week of 7–13 Dec. Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core: processor, backfill from 25 Nov, static expiry alert) and Stage 3 (tests, CI gating `main`, watchdog) closed on 30 Nov. Stage 4 (API, map, observability) is next.
+**Status:** Stage 0 is live: the raw recorder has been recording since 25 Nov 2026 on a laptop host, so there are gaps when it sleeps (see [recorder/README.md](recorder/README.md)). Measured as the share of 30-second slots with a recorded snapshot in the Mac's raw archive manifest, from 25 Nov 2026 2:56 PM ET to 15 Dec 2026, it recorded 55.3% of slots overall, 38.0% in the week of 30 Nov – 6 Dec and 66.6% in the week of 7–13 Dec. Stage 1 is done: the repo scaffold, the compose file for Redis and TimescaleDB, and the `grt-fetch` CLI. Stage 2 (ingest core: processor, backfill from 25 Nov, static expiry alert) and Stage 3 (tests, CI gating `main`, watchdog) closed on 30 Nov. Stage 4's core (API and live map) closed on 5 Dec. On 15 Dec, per-snapshot ingest timings (`grt-latency`) and localhost Prometheus + Grafana were added; neither has published figures yet. The bus schedule in use (zips captured 12 and 14 Dec) runs through 25 Apr 2027, so the 7-day expiry alert fires about 18 Apr 2027.
 
 ## Try it
 
@@ -68,6 +68,14 @@ curl -fsS http://127.0.0.1:9090/-/ready && open http://127.0.0.1:3000
 ```
 
 Uptime is measured against wall-clock time. It is the share of 1-minute buckets in the selected range that have their own sample showing fresh data, so minutes when the Mac was asleep and nothing was recorded count as down rather than being skipped. Definitions, the exact queries and the metric list: [docs/deploy.md §12](docs/deploy.md#12-monitoring-prometheus--grafana-localhost-only).
+
+Grafana's latency percentiles are interpolated within histogram buckets. Latency figures to quote come from the read-only `grt-latency` report over `ingest_timings`. On the Mac it runs inside the processor container, since TimescaleDB has no host port:
+
+```sh
+docker compose -f docker-compose.prod.yml exec processor /app/.venv/bin/python -m quality.ingest_latency --since <date> --until <date>
+```
+
+Where the libpq variables (`PGHOST`, `PGUSER`, …) reach the database, `uv run grt-latency --since <date> --until <date>` does the same. Before it reports anything, migration `0005_ingest_timings.sql` must be applied ([docs/deploy.md](docs/deploy.md)). Stage definitions and clock caveats: [docs/contracts.md](docs/contracts.md#ingest-latency).
 
 ## Live feeds (no API key)
 
