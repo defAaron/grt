@@ -139,3 +139,13 @@ docker compose -f docker-compose.yml -f docker-compose.ingest.yml logs static-re
 ```
 
 For a single import, set the usual libpq environment variables (PGHOST, PGUSER, PGDATABASE, PGPASSWORD) and run `uv run python -m ingest.static_refresh --archive ~/grt-archive`.
+
+## Stage 5c model evaluation
+
+Shared by the walk-forward harness (`model/eval/`), the core features (`model/features/core.py`) and the Wed 23 Dec tree. The code is `model/contracts.py`. Change it only on a contracts branch.
+
+- **Lead time and cutoff.** Each scheduled visit is predicted at `cutoff = scheduled_at − LEAD_TIME_S`. `LEAD_TIME_S = 600` was frozen on 18 Dec 2026, before any scoring. The cutoff depends only on the schedule.
+- **Availability.** A live-feed row is usable at a cutoff only if `available_at <= cutoff`. A realized arrival is available at `realized_arrivals.observed_at`, not `realized_at`. A GRT prediction (one `stop_arrival_facts` row with a non-NULL `delay_seconds`) is available at its snapshot's `header_timestamp`. A GRT prediction more than `GRT_MAX_STALENESS_S = 300` s old at the cutoff counts as missing.
+- **Labels.** The primary comparison uses `arrival_delays` rows with `source = 'stopped_at'` (vehicle-observed). Delay is realized − scheduled, with the schedule in America/Toronto. GTFS-rt has no `delay` field.
+- **Predictors** implement `fit(train, history, lead_time_s)` and `predict(visit, view)`. `predict` sees a `ScheduledVisit` (schedule only) and a `CutoffView`, never the label. It returns a delay in seconds, or `None` to abstain. Abstentions count against that predictor's coverage.
+- **Core feature row** columns are `CORE_KEY_COLUMNS` + `CORE_FEATURE_COLUMNS`. Missing values are `None`.
