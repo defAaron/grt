@@ -653,6 +653,14 @@ Train a small gradient-boosted tree and compare its MAE with GRT and the histori
 }
 ```
 
+**Fri 18 Dec progress (`stage/5c-gbt`).** The harness and core features are built. Nothing has been scored and no tree has been trained, so there are no figures yet.
+
+- `feat/s5c-0-contracts` (added before fan-out, as [branching.md](branching.md) requires): `model/contracts.py` freezes `LEAD_TIME_S = 600` and `GRT_MAX_STALENESS_S = 300`. It fixes `cutoff = scheduled_at − lead` and the availability rule: realized arrivals at `observed_at`, GRT predictions at `header_timestamp`. A `CutoffView` hands out only rows available by the cutoff. The `Predictor` protocol's `predict` sees the schedule and the view, never the label. See [contracts.md](contracts.md#stage-5c-model-evaluation).
+- `feat/s5c-1-walkforward-eval`: `model/eval/` holds the frozen split (`frozen_split.json`, test dates 3–22 Dec, one-day folds, at least 5 train days, period slices for fall term, exams, holiday and winter term). It scores the baseline, GRT, a schedule reference, and any `--predictor module:factory` on one matched set of `stopped_at` arrivals, with coverage, dates, MAE, median AE, late/early at 3 and 5 min, and ION 301 at UW Station and UW route slices. It reads CSV exports only. The export SQL in `model/eval/io.py` is for a restored backup, never the live DB. Run it with `uv run python -m model.eval --labels L.csv --grt G.csv --out report.json`.
+- `feat/s5c-5-core-features`: `model/features/core.py` builds one row per visit (route, stop, stop sequence, local time of day, day of week, weekend flag, recent trip delay with its age and stops since). Hypothesis property tests show that rows don't change when post-cutoff data is added, removed or perturbed.
+- Merge evaluations: all three branches passed scope (`git diff --stat`), offline `pytest`, conflict and clean-state gates before merging with `--no-ff`. CI runs on the stage PR.
+- **Before Wed 23 Dec:** produce the two CSV exports from a restored backup and confirm the frozen split dates and lead time. The tree on `spike/s5c-4-gbt-train` plugs in via `--predictor`, and its `fit()` must reset state, because the harness refits the same instance every fold.
+
 ## Stage 5d: UW page polish + launch (page Sun 6 Dec; launch Mon 7 Dec; was Fri 4 / Sat 5 Dec)
 
 Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README on Mon 7 Dec, the day before classes end. Freeze resume numbers from Grafana and the model card during the 24 Dec wrap-up; model figures stay preliminary until the January re-evaluation. Re-post on 11 Jan 2027.
