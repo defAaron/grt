@@ -54,8 +54,6 @@ from model.contracts import (
     ScheduledVisit,
     TripObservation,
 )
-from model.eval.io import history_from, load_labels_csv
-from model.eval.split import DEFAULT_SPEC_PATH, load_spec
 
 ROW_COLUMNS: tuple[str, ...] = CORE_ROW_COLUMNS  # kept as an alias for existing callers
 
@@ -146,6 +144,8 @@ def write_feature_csv(rows: Sequence[dict[str, Any]], path: str | Path) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    from model.eval.split import DEFAULT_SPEC_PATH
+
     p = argparse.ArgumentParser(
         prog="python -m model.features.core",
         description="Stage 5c core feature table. Writes one CSV row per labelled visit, in file order, "
@@ -162,6 +162,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    # Imported here so the feature library itself never depends on the eval package.
+    from model.eval.io import history_from, load_labels_csv
+    from model.eval.split import load_spec
+
     args = build_parser().parse_args(argv)
     out: Path = args.out
     partial = out.with_name(out.name + ".partial")
