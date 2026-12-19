@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from model.contracts import (
     CORE_FEATURE_COLUMNS,
     CORE_KEY_COLUMNS,
+    CORE_ROW_COLUMNS,
     LEAD_TIME_S,
     HeldOutArrival,
     LiveFeedHistory,
@@ -81,6 +82,7 @@ def test_weekday_row_hand_checked():
 
 
 def test_row_columns_are_core_key_then_feature_columns():
+    assert ROW_COLUMNS is CORE_ROW_COLUMNS
     assert ROW_COLUMNS == tuple(dict.fromkeys(CORE_KEY_COLUMNS + CORE_FEATURE_COLUMNS))
     assert set(ROW_COLUMNS) == set(CORE_KEY_COLUMNS) | set(CORE_FEATURE_COLUMNS)
     row = row_for(visit(), [])
