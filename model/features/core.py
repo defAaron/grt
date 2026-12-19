@@ -29,7 +29,7 @@ Row columns
 CLI
     ``uv run python -m model.features.core --labels labels.csv --out features.csv [--spec PATH] [--force]``
     writes one row per labelled visit, in file order, at the frozen spec's lead time. The labels
-    CSV is the :mod:`model.eval.io` export. Labels enter only as live-feed observations
+    CSV is the :mod:`model.eval.export` output. Labels enter only as live-feed observations
     (``history_from(labels, [])``), each gated by ``observed_at <= cutoff``.
 """
 
@@ -152,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
         "read at cutoff = scheduled_at - lead_time_s (the frozen spec's lead time). Labels are used only "
         "as live-feed observations available by each cutoff, never as features.",
         epilog="Export the labels CSV from a restored backup or a copy, never the live DB; "
-        "the psql query is in model/eval/io.py.",
+        "see python -m model.eval.export --help (the backup-only export).",
     )
     p.add_argument("--labels", type=Path, required=True, help="labels CSV (arrival_delays + observed_at)")
     p.add_argument("--out", type=Path, required=True, help="feature CSV to write")
