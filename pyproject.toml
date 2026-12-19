@@ -22,6 +22,9 @@ dependencies = [
 grt-fetch = "ingest.fetch:main"
 grt-baseline = "model.baseline:main"
 grt-latency = "quality.ingest_latency:main"
+grt-eval = "model.eval.__main__:main"
+grt-features = "model.features.core:main"
+grt-export-eval = "model.eval.export:main"
 
 [dependency-groups]
 dev = [
@@ -34,6 +37,10 @@ dev = [
 
 [tool.setuptools.packages.find]
 include = ["common*", "recorder*", "ingest*", "processor*", "quality*", "api*", "model*"]
+
+[tool.setuptools.package-data]
+# The frozen Stage 5c split is the harness's default --spec; installed copies need it too.
+"model.eval" = ["frozen_split.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
