@@ -25,11 +25,21 @@ Zero-leakage guarantee
 Row columns
     A row's keys, in order, are :data:`model.contracts.CORE_ROW_COLUMNS` (``ROW_COLUMNS`` here is
     the same tuple): the key columns, then the feature columns, with ``stop_sequence`` once.
+
+CLI
+    ``uv run python -m model.features.core --labels labels.csv --out features.csv [--spec PATH] [--force]``
+    writes one row per labelled visit, in file order, at the frozen spec's lead time. The labels
+    CSV is the :mod:`model.eval.io` export. Labels enter only as live-feed observations
+    (``history_from(labels, [])``), each gated by ``observed_at <= cutoff``.
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
+import json
+import os
+import sys
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime
 from pathlib import Path
@@ -133,12 +143,67 @@ def write_feature_csv(rows: Sequence[dict[str, Any]], path: str | Path) -> None:
             w.writerow([_cell(r[c]) for c in ROW_COLUMNS])
 
 
+def build_parser() -> argparse.ArgumentParser:
+    from model.eval.split import DEFAULT_SPEC_PATH
+
+    p = argparse.ArgumentParser(
+        prog="python -m model.features.core",
+        description="Stage 5c core feature table. Writes one CSV row per labelled visit, in file order, "
+        "read at cutoff = scheduled_at - lead_time_s (the frozen spec's lead time). Labels are used only "
+        "as live-feed observations available by each cutoff, never as features.",
+        epilog="Export the labels CSV from a restored backup or a copy, never the live DB; "
+        "the psql query is in model/eval/io.py.",
+    )
+    p.add_argument("--labels", type=Path, required=True, help="labels CSV (arrival_delays + observed_at)")
+    p.add_argument("--out", type=Path, required=True, help="feature CSV to write")
+    p.add_argument("--spec", type=Path, default=DEFAULT_SPEC_PATH, help="split spec JSON (default: frozen)")
+    p.add_argument("--force", action="store_true", help="overwrite --out if it exists")
+    return p
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    # Imported here so the feature library itself never depends on the eval package.
+    from model.eval.io import history_from, load_labels_csv
+    from model.eval.split import load_spec
+
+    args = build_parser().parse_args(argv)
+    out: Path = args.out
+    partial = out.with_name(out.name + ".partial")
+    try:
+        if out.exists() and not args.force:
+            raise ValueError(f"{out} exists; pass --force to overwrite")
+        spec = load_spec(args.spec)
+        labels = load_labels_csv(args.labels)
+        rows = build_feature_table([a.visit for a in labels], history_from(labels, []), spec.lead_time_s)
+        write_feature_csv(rows, partial)
+        os.replace(partial, out)
+    except (ValueError, OSError) as e:
+        partial.unlink(missing_ok=True)
+        print(f"model.features: {e}", file=sys.stderr)
+        return 2
+    summary = {
+        "rows": len(rows),
+        "columns": list(ROW_COLUMNS),
+        "lead_time_s": spec.lead_time_s,
+        "labels_csv": str(args.labels),
+        "out": str(out),
+    }
+    print(json.dumps(summary))
+    return 0
+
+
 __all__ = [
     "ROW_COLUMNS",
     "build_feature_row",
     "build_feature_table",
+    "build_parser",
     "day_of_week",
     "latest_trip_observation",
+    "main",
     "tod_minute",
     "write_feature_csv",
 ]
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())
