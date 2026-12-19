@@ -1,35 +1,15 @@
 r"""CSV loaders for the Stage 5c harness. There is deliberately no database code here.
 
-Export the two CSVs with psql from a **restored backup or a copy, never the live database**.
-Bound both by the same service_date range (the train dates plus the test dates). ``PGTZ=UTC``
-makes psql write timestamps as ``YYYY-MM-DD HH:MM:SS+00``, which the loaders read. Each
-``\copy`` must stay on one line; it is wrapped here for reading only.
+The two CSVs (``labels.csv`` and ``grt.csv``) come from a **restored backup, never the live
+database**. The export SQL lives only in :mod:`model.eval.export`. Run it against ``grt_restore``
+(docs/deploy.md §8)::
 
-Labels (``arrival_delays`` joined to ``realized_arrivals`` for ``observed_at``)::
+    uv run python -m model.eval.export --dsn "... dbname=grt_restore" --out-dir DIR \
+        --i-know-this-is-a-backup
 
-    PGTZ=UTC psql "$BACKUP_DSN" -c "\copy (SELECT d.version_id, d.trip_id, d.service_date,
-      d.stop_sequence, d.route_id, d.stop_id, d.stop_name, d.scheduled_at, d.realized_at,
-      r.observed_at, d.source FROM arrival_delays d JOIN realized_arrivals r
-      USING (version_id, trip_id, service_date, stop_sequence)
-      WHERE d.service_date BETWEEN '2026-11-25' AND '2026-12-22'
-      ORDER BY d.service_date, d.version_id, d.trip_id, d.stop_sequence) TO 'labels.csv' CSV HEADER"
-
-GRT predictions (``stop_arrival_facts`` rows with a prediction, kept only when the snapshot falls
-in ``[scheduled - (lead + staleness), scheduled - lead]``, here 900 s and 600 s for the frozen
-600 s lead and 300 s staleness; any other row is either unavailable at the cutoff or too stale,
-so the harness would never use it)::
-
-    PGTZ=UTC psql "$BACKUP_DSN" -c "\copy (SELECT f.version_id, f.trip_id, f.service_date,
-      f.stop_sequence, f.header_timestamp, f.predicted_at, f.delay_seconds
-      FROM stop_arrival_facts f JOIN stop_times st USING (version_id, trip_id, stop_sequence)
-      WHERE f.delay_seconds IS NOT NULL
-        AND f.service_date BETWEEN '2026-11-25' AND '2026-12-22'
-        AND f.header_timestamp >= gtfs_time(f.service_date,
-              coalesce(st.arrival_seconds, st.departure_seconds)) - interval '900 seconds'
-        AND f.header_timestamp <= gtfs_time(f.service_date,
-              coalesce(st.arrival_seconds, st.departure_seconds)) - interval '600 seconds'
-      ORDER BY f.service_date, f.version_id, f.trip_id, f.stop_sequence, f.header_timestamp)
-      TO 'grt.csv' CSV HEADER"
+or print the equivalent one-line psql ``\copy`` commands (``PGTZ=UTC``) with
+``python -m model.eval.export --print-sql``. Both write timestamps as ``YYYY-MM-DD HH:MM:SS+00``,
+which :func:`parse_ts` reads.
 """
 
 from __future__ import annotations
