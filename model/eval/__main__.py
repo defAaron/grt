@@ -2,7 +2,7 @@
 
     uv run python -m model.eval --labels labels.csv --grt grt.csv --out report.json
 
-See :mod:`model.eval.io` for the two psql exports (run them against a restored backup or a copy,
+See :mod:`model.eval.export` for the two exports (run them against a restored backup or a copy,
 never the live database). The report is PRELIMINARY.
 """
 
@@ -29,7 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
         "GRT's own predictions and any --predictor on the same arrivals at the frozen lead time, "
         "using only information available by each cutoff. Prints a JSON report.",
         epilog="Export the CSVs from a restored backup or a copy, never the live DB; "
-        "the psql queries are in model/eval/io.py.",
+        "see python -m model.eval.export --help (the backup-only export).",
     )
     p.add_argument("--labels", type=Path, required=True, help="labels CSV (arrival_delays + observed_at)")
     p.add_argument("--grt", type=Path, required=True, help="GRT predictions CSV (stop_arrival_facts rows)")
