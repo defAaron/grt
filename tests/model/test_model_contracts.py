@@ -94,3 +94,19 @@ def test_predictor_protocol_is_structural():
 
     assert isinstance(Zero(), Predictor)
     assert "trip_delay_s" in CORE_FEATURE_COLUMNS
+
+
+def test_core_row_columns_hold_each_column_once_in_key_then_feature_order():
+    from model.contracts import CORE_KEY_COLUMNS, CORE_ROW_COLUMNS
+
+    assert len(CORE_ROW_COLUMNS) == len(set(CORE_ROW_COLUMNS))
+    assert CORE_ROW_COLUMNS[: len(CORE_KEY_COLUMNS)] == CORE_KEY_COLUMNS
+    assert set(CORE_ROW_COLUMNS) == set(CORE_KEY_COLUMNS) | set(CORE_FEATURE_COLUMNS)
+    # stop_sequence is a key and a model input; the row keeps it once, at its key position.
+    assert "stop_sequence" in CORE_FEATURE_COLUMNS
+    assert CORE_ROW_COLUMNS.count("stop_sequence") == 1
+    assert CORE_ROW_COLUMNS == (
+        "version_id", "trip_id", "service_date", "stop_sequence", "cutoff", "route_id", "stop_id",
+        "tod_minute", "day_of_week", "is_weekend", "trip_delay_s", "trip_delay_age_s",
+        "stops_since_trip_delay",
+    )
