@@ -237,12 +237,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         if (args.out_dir / name).exists():
             return _refuse(f"{args.out_dir / name} already exists; never overwriting")
 
-    with psycopg.connect(args.dsn, options="-c default_transaction_read_only=on -c TimeZone=UTC") as conn:
-        current = conn.execute("SELECT current_database()").fetchone()[0]
-        conn.commit()
-        if current in live:
-            return _refuse(f"connected database {current!r} is a live database name; use a restored copy")
-        result = export_csvs(conn, args.out_dir, args.start, args.end, lead, staleness)
+    try:
+        with psycopg.connect(
+            args.dsn, options="-c default_transaction_read_only=on -c TimeZone=UTC"
+        ) as conn:
+            current = conn.execute("SELECT current_database()").fetchone()[0]
+            conn.commit()
+            if current in live:
+                return _refuse(f"connected database {current!r} is a live database name; use a restored copy")
+            result = export_csvs(conn, args.out_dir, args.start, args.end, lead, staleness)
+    except (psycopg.Error, OSError, ValueError) as e:
+        print(f"grt-export-eval: {e}", file=sys.stderr)
+        return 2
     print(json.dumps({
         "database": current,
         "start": args.start.isoformat(),
