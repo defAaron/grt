@@ -567,3 +567,21 @@ def test_export_round_trip(pg, tmp_path):
 
     with pytest.raises(FileExistsError):
         export_csvs(pg, tmp_path, START, END, SPEC.lead_time_s, SPEC.grt_max_staleness_s)
+
+
+def test_cli_reports_connection_errors_without_a_traceback(monkeypatch, tmp_path, capsys):
+    import psycopg
+
+    from model.eval.export import main
+
+    def refuse_connect(*args, **kwargs):
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.delenv("POSTGRES_DB", raising=False)
+    monkeypatch.delenv("GRT_DB", raising=False)
+    monkeypatch.setattr(psycopg, "connect", refuse_connect)
+    rc = main(["--dsn", "host=127.0.0.1 dbname=grt_restore", "--out-dir", str(tmp_path),
+               "--i-know-this-is-a-backup"])
+    assert rc == 2
+    assert "connection refused" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
