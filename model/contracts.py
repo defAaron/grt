@@ -68,6 +68,10 @@ CORE_FEATURE_COLUMNS = (
     "stops_since_trip_delay",  # int | None, stop_sequence - that observation's stop_sequence
 )
 CATEGORICAL_FEATURES = ("route_id", "stop_id")
+# One feature row (dict keys, CSV header), in order: key columns, then feature columns, with
+# stop_sequence (both a key and a model input) kept once at its key position. Builders and
+# readers of feature rows use this, never the raw concatenation.
+CORE_ROW_COLUMNS: tuple[str, ...] = tuple(dict.fromkeys(CORE_KEY_COLUMNS + CORE_FEATURE_COLUMNS))
 
 
 def _require_aware(ts: datetime, name: str) -> None:
@@ -285,6 +289,7 @@ __all__ = [
     "CATEGORICAL_FEATURES",
     "CORE_FEATURE_COLUMNS",
     "CORE_KEY_COLUMNS",
+    "CORE_ROW_COLUMNS",
     "CutoffView",
     "GRT_MAX_STALENESS_S",
     "GrtPrediction",

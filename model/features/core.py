@@ -23,9 +23,8 @@ Zero-leakage guarantee
     tests/model/test_core_features.py checks this with hypothesis property tests.
 
 Row columns
-    ``CORE_KEY_COLUMNS + CORE_FEATURE_COLUMNS`` lists ``stop_sequence`` twice (it is both a key and
-    a feature). A dict holds it once, so a row's keys are :data:`ROW_COLUMNS`: that concatenation
-    with the repeat dropped, order otherwise unchanged.
+    A row's keys, in order, are :data:`model.contracts.CORE_ROW_COLUMNS` (``ROW_COLUMNS`` here is
+    the same tuple): the key columns, then the feature columns, with ``stop_sequence`` once.
 """
 
 from __future__ import annotations
@@ -37,8 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from model.contracts import (
-    CORE_FEATURE_COLUMNS,
-    CORE_KEY_COLUMNS,
+    CORE_ROW_COLUMNS,
     LEAD_TIME_S,
     TORONTO,
     CutoffView,
@@ -47,7 +45,7 @@ from model.contracts import (
     TripObservation,
 )
 
-ROW_COLUMNS: tuple[str, ...] = tuple(dict.fromkeys(CORE_KEY_COLUMNS + CORE_FEATURE_COLUMNS))
+ROW_COLUMNS: tuple[str, ...] = CORE_ROW_COLUMNS  # kept as an alias for existing callers
 
 
 def tod_minute(scheduled_at: datetime) -> int:
