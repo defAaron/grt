@@ -1,6 +1,6 @@
 """CLI: score the baseline, GRT and any plugged-in predictor on the frozen walk-forward split.
 
-    uv run python -m model.eval --labels labels.csv --grt grt.csv --out report.json
+    uv run python -m model.eval --labels labels.csv --grt grt.csv --out report.json --markdown report.md
 
 See :mod:`model.eval.export` for the two exports (run them against a restored backup or a copy,
 never the live database). The report is PRELIMINARY.
@@ -18,6 +18,7 @@ from pathlib import Path
 from model.contracts import TORONTO
 from model.eval.harness import run_walkforward
 from model.eval.io import history_from, load_grt_csv, load_labels_csv
+from model.eval.markdown import report_to_markdown
 from model.eval.predictors import BaselinePredictor, GrtPredictor, ScheduleReference, load_predictor
 from model.eval.split import DEFAULT_SPEC_PATH, load_spec
 
@@ -43,6 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--uw-routes", help="comma-separated route_ids; default: routes serving UW Station")
     p.add_argument("--out", type=Path, help="also write the JSON report here")
+    p.add_argument("--markdown", type=Path, metavar="PATH", help="also write the report as markdown here")
     return p
 
 
@@ -75,6 +77,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(text)
     if args.out:
         args.out.write_text(text + "\n")
+    if args.markdown:
+        try:
+            args.markdown.write_text(report_to_markdown(report))
+        except OSError as e:
+            print(f"model.eval: {e}", file=sys.stderr)
+            return 2
     return 0
 
 
