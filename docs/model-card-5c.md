@@ -38,7 +38,7 @@ Region of Waterloo. No GRT or Region logos are used.
 | --- | --- | --- |
 | `baseline` | Historical mean realized delay per route, stop, time-of-day bucket and day type (`model.baseline`), fitted on each fold's train days | headline |
 | `grt` | GRT's own GTFS-rt prediction, latest one published at or before the cutoff and no older than the staleness cap | headline |
-| `TBD` (name reported by `model.gbt:make_predictor`) | LightGBM gradient-boosted tree on the core cutoff features, refit per fold | headline |
+| `gbt` (`model.gbt:make_predictor`) | LightGBM gradient-boosted tree on the core cutoff features, refit per fold | headline |
 | `schedule` | Zero delay (the scheduled time) | reference only; scored on the matched set, does not shape it |
 
 ## Features
