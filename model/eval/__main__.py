@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--preflight",
         action="store_true",
         help="read-only check that the CSVs can support the split: trains nothing, writes nothing; "
-        "exit 0 if a fold is scoreable, 1 if none is",
+        "exit 0 if a fold is scoreable, 1 if none is (or all are holiday)",
     )
     return p
 

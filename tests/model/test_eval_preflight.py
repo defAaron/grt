@@ -136,8 +136,9 @@ def test_holiday_only_via_spec_file(tmp_path, capsys):
     spec_path = tmp_path / "spec.json"
     spec_path.write_text(json.dumps(spec))
     code, out, _ = run(capsys, *write_inputs(tmp_path, labels, grt), "--spec", str(spec_path))
-    assert code == 0
+    assert code == 1
     assert "WARNING: every scoreable test date is holiday period" in out
+    assert "NOT READY: every scoreable test date is holiday service" in out
     assert str(spec_path) in out
 
 

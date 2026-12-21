@@ -200,7 +200,11 @@ def exit_code(summary: dict[str, Any]) -> int:
 
 
 def has_blocking_problem(summary: dict[str, Any]) -> bool:
-    return summary["scoreable_folds"] == 0 or summary["labels"]["label_source_rows"] == 0
+    return (
+        summary["scoreable_folds"] == 0
+        or summary["labels"]["label_source_rows"] == 0
+        or summary["holiday_only"]  # grt-eval refuses a holiday-only test set
+    )
 
 
 def _range(span: dict[str, Any]) -> str:
@@ -261,7 +265,12 @@ def format_preflight(s: dict[str, Any]) -> str:
     lines.append("")
     lines += [f"WARNING: {w}" for w in s["warnings"]]
     if has_blocking_problem(s):
-        reason = f"no {src} label rows" if not lab["label_source_rows"] else "no scoreable folds"
+        if not lab["label_source_rows"]:
+            reason = f"no {src} label rows"
+        elif not s["scoreable_folds"]:
+            reason = "no scoreable folds"
+        else:
+            reason = "every scoreable test date is holiday service"
         lines.append(f"NOT READY: {reason}")
     else:
         lines.append(f"READY: {s['scoreable_folds']} scoreable folds ({len(s['warnings'])} warnings)")
