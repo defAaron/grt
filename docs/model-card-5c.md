@@ -22,7 +22,7 @@ Region of Waterloo. No GRT or Region logos are used.
 
 - Compare arrival-delay predictors made 10 minutes ahead (600 s lead) for GRT buses and the ION
   LRT, with emphasis on ION route 301 at University of Waterloo Station.
-- Decide whether the tree model is good enough to show next to GRT's own prediction on the
+- Decide whether the tree model (`gbt`) is good enough to show next to GRT's own prediction on the
   project's public pages.
 
 ### Out of scope
@@ -43,7 +43,7 @@ Region of Waterloo. No GRT or Region logos are used.
 
 ## Features
 
-The tree uses the core cutoff features (`CORE_FEATURE_COLUMNS` in `model/contracts.py`), each
+The tree (`gbt`) uses the core cutoff features (`CORE_FEATURE_COLUMNS` in `model/contracts.py`), each
 computed only from information available at the cutoff (scheduled arrival − 600 s):
 
 | Feature | Meaning |
@@ -76,70 +76,200 @@ computed only from information available at the cutoff (scheduled arrival − 60
 
 ## Data
 
-| Item | Value |
-| --- | --- |
-| Source | restored backup of the project database, exported with `grt-export-eval` |
-| Train dates (span, service days) | `TBD` |
-| Test dates (span, service days) | `TBD` |
-| Folds scored / total | `TBD` |
-| Candidate arrivals | `TBD` |
-| Eligible arrivals | `TBD` |
-| Matched arrivals | `TBD` |
-| Matched coverage | `TBD` |
-| Per-predictor coverage | `TBD` |
-| Exclusions by reason | `TBD` |
+Source: a restored backup of the project database (`grt_restore`), exported with
+`grt-export-eval`. Train and test date spans, folds scored, candidate, eligible and matched
+arrivals, matched coverage, per-predictor coverage and exclusions by reason are all in the pasted
+Setup and totals block under Results. They are not repeated here.
 
 ## Results
 
-Paste the tables below from the `grt-eval --markdown` output of the Wed 23 Dec run. Do not edit
-the cells by hand. Every cell stays `TBD` until then.
+Every table inside the three marked blocks below is pasted from `data/eval/report.md`, written
+by `grt-eval --markdown` (`model/eval/markdown.py::report_to_markdown`) in the Wed 23 Dec run on a
+restored backup. Do not edit cells by hand and do not reformat. Until then every value is `TBD`.
 
-### Priority slice: ION 301 at UW Station (`ion_301_uw_station`)
+There are three marked blocks. For each, replace everything between its `BEGIN` and `END` markers
+(keep the marker lines) with the matching part of `data/eval/report.md`:
 
-Eligible `TBD` · matched `TBD` · matched coverage `TBD` · fingerprint `TBD`
+| Block | Paste from `data/eval/report.md` |
+| --- | --- |
+| Setup and totals | from the `## Setup` line up to, not including, `## Slices` |
+| Slices | from the `## Slices` line up to, not including, `## Folds` |
+| Folds | from the `## Folds` line up to, not including, the standalone `---` line before the footer |
 
-| predictor | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `baseline` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| `grt` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| tree (`TBD`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| `schedule` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+Each block is replaced wholesale. Some Setup rows (`generated at`, the `input:` rows) and the
+number of Folds rows depend on the run, so the template only shows their shape. The `role`
+column in the slice tables is fixed by code (`schedule` is the only reference predictor), not a
+result. In the December run the `period:holiday` and `period:in_term_winter` slices have no test
+dates, so they print eligible 0, matched 0 and `—` in every metric cell; that is expected.
+`tests/model/test_model_card.py` checks that these blocks keep the generator's headings, table
+headers and row labels.
 
-### All arrivals (`all`)
+<!-- BEGIN grt-eval --markdown: Setup and totals -->
 
-Eligible `TBD` · matched `TBD` · matched coverage `TBD` · fingerprint `TBD`
+## Setup
 
-| predictor | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `baseline` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| `grt` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| tree (`TBD`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| `schedule` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| setting | value |
+| --- | --- |
+| lead time | TBD |
+| GRT staleness cap | TBD |
+| label source | TBD |
+| headline predictors | TBD |
+| reference predictors | TBD |
+| test dates | TBD |
+| train dates | TBD |
+| folds scored / total | TBD |
+| UW routes | TBD |
+| generated at | TBD |
+| input: labels_csv | TBD |
+| input: label_rows | TBD |
+| input: grt_csv | TBD |
+| input: grt_rows | TBD |
+| input: spec | TBD |
 
-### Routes serving UW Station (`uw_routes`)
+## Totals
 
-Eligible `TBD` · matched `TBD` · matched coverage `TBD` · fingerprint `TBD`
+| count | value |
+| --- | --- |
+| candidates | TBD |
+| eligible | TBD |
+| eligible in skipped folds | TBD |
+| matched | TBD |
+| matched coverage | TBD |
 
-| predictor | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `baseline` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| `grt` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| tree (`TBD`) | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| `schedule` | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+### Exclusions
 
-### Per period (`period:in_term_fall`, `period:exams`)
+| reason | arrivals |
+| --- | --- |
+| wrong_source | TBD |
+| realized_by_cutoff | TBD |
 
-Paste one table per period slice from the same output. The holiday and in-term winter periods
-have no December test dates, so their slices are empty (`—`) in the December run.
+### Predictor coverage (all eligible arrivals)
 
-| period | predictor | n | MAE (s) | MAE change vs GRT (%) |
-| --- | --- | --- | --- | --- |
-| `in_term_fall` | `baseline` | TBD | TBD | TBD |
-| `in_term_fall` | `grt` | TBD | TBD | TBD |
-| `in_term_fall` | tree (`TBD`) | TBD | TBD | TBD |
-| `exams` | `baseline` | TBD | TBD | TBD |
-| `exams` | `grt` | TBD | TBD | TBD |
-| `exams` | tree (`TBD`) | TBD | TBD | TBD |
+| predictor | predicted | coverage |
+| --- | --- | --- |
+| `baseline` | TBD | TBD |
+| `grt` | TBD | TBD |
+| `gbt` | TBD | TBD |
+| `schedule` | TBD | TBD |
+
+<!-- END grt-eval --markdown: Setup and totals -->
+
+<!-- BEGIN grt-eval --markdown: Slices -->
+
+## Slices
+
+Headline metrics are on each slice's matched set (arrivals every headline predictor predicted). Errors are actual − predicted: positive means the vehicle came later than predicted. Coverage is each predictor's share of the slice's eligible arrivals.
+
+### Slice `ion_301_uw_station` (priority slice)
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+### Slice `all`
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+### Slice `ion_301`
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+### Slice `uw_station`
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+### Slice `uw_routes`
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+### Slice `period:in_term_fall`
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+### Slice `period:exams`
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+### Slice `period:holiday`
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+### Slice `period:in_term_winter`
+
+eligible TBD · matched TBD · matched coverage TBD · matched-set fingerprint TBD
+
+| predictor | role | coverage | n | MAE (s) | median AE (s) | mean error (s) | late >3 min | early >3 min | late >5 min | early >5 min | MAE change vs GRT (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `grt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `gbt` | headline | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| `schedule` | reference | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+<!-- END grt-eval --markdown: Slices -->
+
+<!-- BEGIN grt-eval --markdown: Folds -->
+
+## Folds
+
+| fold | test dates | period | train dates | train days | train arrivals | eligible | matched | skipped |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+<!-- END grt-eval --markdown: Folds -->
 
 ## Caveats
 
@@ -163,13 +293,17 @@ after the January re-evaluation).
 
 ## Reproduction
 
-Run against a restored backup only, never the live database (see `docs/deploy.md` §8 and
-`grt-export-eval --help`):
+Run against a restored backup only, never the live database. The full step-by-step (restore the
+latest dump into `grt_restore` without stopping the live stack, export, score, then drop
+`grt_restore`) is the "Wed 23 Dec runbook" in `docs/stages.md`, linked from `docs/deploy.md` §8.
+The pinned commands are:
 
 ```sh
 uv sync --locked
-uv run grt-export-eval --dsn "host=127.0.0.1 port=5432 user=grt dbname=grt_restore" \
+# Mac (no host Postgres port): export from grt_restore inside the running timescale container
+uv run grt-export-eval --docker-compose ~/grt-deploy/docker-compose.prod.yml --dbname grt_restore \
     --out-dir data/eval --i-know-this-is-a-backup
+uv run grt-eval --preflight --labels data/eval/labels.csv --grt data/eval/grt.csv
 uv run grt-features --labels data/eval/labels.csv --out data/eval/features.csv
 uv run grt-eval --labels data/eval/labels.csv --grt data/eval/grt.csv \
     --predictor model.gbt:make_predictor \
@@ -183,3 +317,4 @@ A saved JSON report can be re-rendered with
 ## Changelog
 
 - 20 Dec 2026: template created. All values `TBD`.
+- 21 Dec 2026: result tables aligned with grt-eval --markdown output; still all TBD.
