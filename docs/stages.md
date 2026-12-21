@@ -728,7 +728,7 @@ uv run grt-export-eval --docker-compose ~/grt-deploy/docker-compose.prod.yml --d
     --out-dir data/eval --i-know-this-is-a-backup
 ```
 
-If `data/eval/labels.csv` already exists from an earlier try, use a new `--out-dir` (for example `data/eval-1223`) and the same directory below. Never delete or overwrite an export. Fallback if the command fails for a reason other than a refusal: `uv run grt-export-eval --print-sql --docker-compose ~/grt-deploy/docker-compose.prod.yml --dbname grt_restore --out-dir data/eval` prints `set -o noclobber` plus one `docker compose exec ... psql -c 'COPY ... TO STDOUT ...' > file` line per CSV. Run them from this checkout.
+If `data/eval/labels.csv` already exists from an earlier try, use a new `--out-dir` (for example `data/eval-1223`) and the same directory below. Never delete or overwrite an export. Fallback if the command fails for a reason other than a refusal: `uv run grt-export-eval --print-sql --docker-compose ~/grt-deploy/docker-compose.prod.yml --dbname grt_restore --out-dir data/eval` prints `set -o noclobber` plus one `docker compose exec ... psql -c 'COPY ... TO STDOUT ...' > file` line per CSV. Run them from this checkout. Unlike the CLI, these lines don't clean up after a failure: if one fails, move the half-written file aside (don't overwrite it) or use a new `--out-dir`.
 
 **5. Preflight (read-only, seconds).** It checks the CSVs against the frozen split. It trains nothing and writes nothing:
 
