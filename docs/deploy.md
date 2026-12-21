@@ -246,15 +246,17 @@ $C processor processor.backfill run --manifest /backfill/manifest.csv --day 2026
 
 Backups on the same disk don't survive losing the disk; the Linux box's own archive is the off-Mac copy of the recording. Run `ops/backup.sh` by hand any time.
 
-**Restore the database:**
+> **Stage 5c evaluation export (Wed 23 Dec): don't use the restore below.** It is disaster recovery: it stops the live services and switches them to `grt_restore`. For the model evaluation, restore into `grt_restore` next to the live database, with nothing stopped and `GRT_DB` unchanged, export with `grt-export-eval --docker-compose` (TimescaleDB has no host port on the Mac), then drop `grt_restore`. Follow the [Wed 23 Dec runbook](stages.md#wed-23-dec-runbook).
+
+**Restore the database (disaster recovery only):**
 
 ```sh
-cd ~/grt-deploy && D="docker compose -f docker-compose.prod.yml"
-$D stop poller processor static-refresh watchdog api
-$D exec -T timescale psql -U grt -d postgres -c "DROP DATABASE IF EXISTS grt_restore;" -c "CREATE DATABASE grt_restore;"
-$D exec -T timescale psql -U grt -d grt_restore -c "CREATE EXTENSION IF NOT EXISTS timescaledb;" -c "SELECT timescaledb_pre_restore();"
-$D exec -T timescale pg_restore -U grt -d grt_restore --no-owner < ~/grt-backups/db/grt-<stamp>.dump
-$D exec -T timescale psql -U grt -d grt_restore -c "SELECT timescaledb_post_restore();"
+cd ~/grt-deploy && D() { docker compose -f docker-compose.prod.yml "$@"; }   # a function: zsh doesn't word-split "$D"
+D stop poller processor static-refresh watchdog api
+D exec -T timescale psql -U grt -d postgres -c "DROP DATABASE IF EXISTS grt_restore;" -c "CREATE DATABASE grt_restore;"
+D exec -T timescale psql -U grt -d grt_restore -c "CREATE EXTENSION IF NOT EXISTS timescaledb;" -c "SELECT timescaledb_pre_restore();"
+D exec -T timescale pg_restore -U grt -d grt_restore --no-owner < ~/grt-backups/db/grt-<stamp>.dump
+D exec -T timescale psql -U grt -d grt_restore -c "SELECT timescaledb_post_restore();"
 # Check row counts, set GRT_DB=grt_restore in .env, then:
 ops/box-up.sh
 ```
