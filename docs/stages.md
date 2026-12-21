@@ -678,6 +678,86 @@ Train a small gradient-boosted tree and compare its MAE with GRT and the histori
 - Merge evaluations: both branches passed the scope, offline `pytest`, conflict and clean-state gates and merged `--no-ff`. On the stage branch: 259 passed, 30 skipped (DB tests, offline), ruff clean.
 - **Wed 23 Dec:** add `--predictor model.gbt:make_predictor --markdown data/eval/report.md` to the `grt-eval` command above. Any change to the tree's defaults must be chosen without looking at the test folds.
 
+### Wed 23 Dec runbook
+
+Copy-paste steps for the Wed 23 Dec real-data run on Aaron's Mac. They work in zsh (the macOS default) and bash. **The live stack stays up the whole time.** Don't run the `stop` line or `ops/box-up.sh` from [deploy.md §8](deploy.md#8-backups-and-restore) (that's disaster recovery), and don't set `GRT_DB=grt_restore` in `.env`. TimescaleDB has no host port on the Mac, so every database step runs inside the running `timescale` container through `docker compose exec`. Everything below reads or writes only `grt_restore`, never the live `grt`.
+
+**0. Before you start.** The recorder heartbeat is fresh, the Mac is on AC power, and the checkout is current:
+
+```sh
+cd ~/grt-deploy && ops/box-status.sh          # heartbeat < 2 min, containers up
+cd ~/Desktop/coding/grt                       # your working checkout, not ~/grt-deploy
+git fetch && git checkout stage/5c-gbt && git pull --ff-only
+uv sync --locked
+echo "GRT_DB=${GRT_DB:-unset}"                # if it says grt_restore: unset GRT_DB
+```
+
+**1. Helper and dump.** Use a shell function, not `D="docker compose ..."`, because zsh doesn't split `$D` into words. The dump must be newer than 23 Dec 04:30 Toronto (`09:30Z` in the file name), so the 22 Dec service day is complete. If it's older (the Mac slept), take a fresh one with the normal backup script, which only runs `pg_dump`:
+
+```sh
+D() { docker compose -f ~/grt-deploy/docker-compose.prod.yml "$@"; }
+D ps timescale                                # must be running (healthy)
+DUMP=$(ls -t ~/grt-backups/db/grt-*.dump | head -1); echo "$DUMP"
+# only if that stamp is before 20261223T0930Z:
+(cd ~/grt-deploy && ops/backup.sh) && DUMP=$(ls -t ~/grt-backups/db/grt-*.dump | head -1); echo "$DUMP"
+```
+
+**2. Disk check.** `grt_restore` takes about as much space as the live database. Free space on the data volume should be at least twice the live size:
+
+```sh
+D exec -T timescale psql -U grt -d postgres -Atc "SELECT pg_size_pretty(pg_database_size('grt'))"
+D exec -T timescale df -h /var/lib/postgresql/data
+```
+
+**3. Restore into `grt_restore` (no service stops).** `timescaledb_pre_restore()`/`post_restore()` affect only the database they run in. The last command unschedules `grt_restore`'s own compression jobs, so the copy stays static and doesn't take CPU from the live stack:
+
+```sh
+D exec -T timescale psql -U grt -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS grt_restore WITH (FORCE);" -c "CREATE DATABASE grt_restore;"
+D exec -T timescale psql -U grt -d grt_restore -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS timescaledb;" -c "SELECT timescaledb_pre_restore();"
+D exec -T timescale pg_restore -U grt -d grt_restore --no-owner < "$DUMP"
+D exec -T timescale psql -U grt -d grt_restore -v ON_ERROR_STOP=1 -c "SELECT timescaledb_post_restore();" -c "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs WHERE job_id >= 1000;"
+D exec -T timescale psql -U grt -d grt_restore -c "SELECT current_database(), min(service_date), max(service_date), count(*) FROM arrival_delays;"
+```
+
+The last line must say `grt_restore`, with a max service date of at least 2026-12-22. Write down nothing from it except "restore OK". The figures come only from the report.
+
+**4. Export the two CSVs from `grt_restore`.** This runs `psql` inside the container in read-only UTC sessions. It refuses `grt`, `$POSTGRES_DB` and `$GRT_DB`, any session that isn't read-only, UTC and `grt_restore`, and any existing output file:
+
+```sh
+uv run grt-export-eval --docker-compose ~/grt-deploy/docker-compose.prod.yml --dbname grt_restore \
+    --out-dir data/eval --i-know-this-is-a-backup
+```
+
+If `data/eval/labels.csv` already exists from an earlier try, use a new `--out-dir` (for example `data/eval-1223`) and the same directory below. Never delete or overwrite an export. Fallback if the command fails for a reason other than a refusal: `uv run grt-export-eval --print-sql --docker-compose ~/grt-deploy/docker-compose.prod.yml --dbname grt_restore --out-dir data/eval` prints `set -o noclobber` plus one `docker compose exec ... psql -c 'COPY ... TO STDOUT ...' > file` line per CSV. Run them from this checkout. Unlike the CLI, these lines don't clean up after a failure: if one fails, move the half-written file aside (don't overwrite it) or use a new `--out-dir`.
+
+**5. Preflight (read-only, seconds).** It checks the CSVs against the frozen split. It trains nothing and writes nothing:
+
+```sh
+uv run grt-eval --preflight --labels data/eval/labels.csv --grt data/eval/grt.csv
+echo "preflight exit $?"                      # 0 READY, 1 NOT READY, 2 input error
+```
+
+Exit 0 (`READY`) means continue, and any `WARNING:` lines go into the 23 Dec note. Exit 1 means stop: don't change the frozen split, dates, lead or staleness to make it pass. Write down the reason and keep the card `TBD`. Exit 2 means the CSVs are malformed: re-export to a new directory.
+
+**6. Features and the benchmark.** `caffeinate -i` keeps the Mac awake while it runs:
+
+```sh
+uv run grt-features --labels data/eval/labels.csv --out data/eval/features.csv
+caffeinate -i uv run grt-eval --labels data/eval/labels.csv --grt data/eval/grt.csv \
+    --predictor model.gbt:make_predictor \
+    --out data/eval/report.json --markdown data/eval/report.md > /dev/null
+```
+
+`data/` is gitignored; never commit the CSVs or the report. For Thu 24 Dec, paste the marked blocks of `data/eval/report.md` into [model-card-5c.md](model-card-5c.md) as its comments describe.
+
+**7. Drop `grt_restore` and check the live stack.** Read the database name twice before pressing enter:
+
+```sh
+D exec -T timescale psql -U grt -d postgres -c "DROP DATABASE grt_restore WITH (FORCE);"
+D exec -T timescale df -h /var/lib/postgresql/data
+cd ~/grt-deploy && ops/box-status.sh          # heartbeat fresh, everything still up
+```
+
 ## Stage 5d: UW page polish + launch (page Sun 6 Dec; launch Mon 7 Dec; was Fri 4 / Sat 5 Dec)
 
 Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README on Mon 7 Dec, the day before classes end. Freeze resume numbers from Grafana and the model card during the 24 Dec wrap-up; model figures stay preliminary until the January re-evaluation. Re-post on 11 Jan 2027.
