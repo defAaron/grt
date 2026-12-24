@@ -756,7 +756,7 @@ caffeinate -i uv run grt-eval --labels data/eval/labels.csv --grt data/eval/grt.
     --out data/eval/report.json --markdown data/eval/report.md > /dev/null
 ```
 
-`data/` is gitignored; never commit the CSVs or the report. For Thu 24 Dec, paste the marked blocks of `data/eval/report.md` into [model-card-5c.md](model-card-5c.md) as its comments describe.
+`data/` is gitignored; never commit the CSVs or the report. On Thu 24 Dec, apply `data/eval/report.md` to [model-card-5c.md](model-card-5c.md) with the helper in the [Thu 24 Dec wrap-up checklist](#thu-24-dec-wrap-up-checklist); don't paste by hand.
 
 **7. Drop `grt_restore` and check the live stack.** Read the database name twice before pressing enter:
 
@@ -765,6 +765,76 @@ D exec -T timescale psql -U grt -d postgres -c "DROP DATABASE grt_restore WITH (
 D exec -T timescale df -h /var/lib/postgresql/data
 cd ~/grt-deploy && ops/box-status.sh          # heartbeat fresh, everything still up
 ```
+
+### Thu 24 Dec wrap-up checklist
+
+Copy-paste steps for Thu 24 Dec on Aaron's Mac, after the [Wed 23 Dec runbook](#wed-23-dec-runbook) has written `data/eval/report.md`. They work in zsh and bash. **Never invent, estimate or round a figure.** Every number comes from `report.md`, `grt-latency`, Grafana or `quality.status` output, together with its date window. Anything not measured stays a placeholder. Model figures are **preliminary** (December, exam-period skew) until the January re-evaluation replaces them. The live stack stays up the whole time, and nothing below stops or restarts it.
+
+If the Wed run didn't happen, or preflight said NOT READY, skip steps 1–2. The card stays all `TBD`, and the reason goes in the progress note. Steps 3–6 still apply.
+
+**1. Apply the report to the model card.** Run this in your working checkout, not `~/grt-deploy`. If you exported to another directory (for example `data/eval-1223`), use that path:
+
+```sh
+cd ~/Desktop/coding/grt && git checkout stage/5c-gbt && git pull --ff-only && uv sync --locked
+uv run python -m model.eval.markdown data/eval/report.md --apply-card docs/model-card-5c.md
+git diff --stat docs/model-card-5c.md          # only the card changes
+git diff docs/model-card-5c.md                  # every change sits between a BEGIN and an END marker
+```
+
+The helper replaces the Setup and totals, Slices and Folds blocks between their `BEGIN`/`END` markers with the matching sections of `report.md`, unchanged. It keeps everything else and writes atomically. Running it again with the same report changes nothing. If it refuses (a missing or malformed marker, or a missing report section), it writes nothing. Fix the marker or re-render with `uv run python -m model.eval.markdown data/eval/report.json --out data/eval/report.md --force`. Don't paste tables by hand.
+
+**2. Record the promotion decision, then test and commit.** In `docs/model-card-5c.md`, replace the `TBD` line under `## Promotion decision` with the decision and one sentence of reasoning, read from the priority slice (`ion_301_uw_station`) on the matched set. Suggested rule (your call): show `gbt` next to GRT only if its MAE there is lower than GRT's. Quote cells exactly as printed. Add a changelog line: `24 Dec 2026: blocks applied from data/eval/report.md (generated at <the card's "generated at" cell>); promotion decision recorded.` The card tests accept only an all-`TBD` card or a fully filled one with the decision recorded, so a half-filled card fails:
+
+```sh
+uv run pytest -q && uv run ruff check .
+git add docs/model-card-5c.md && git commit -m "docs: fill the stage 5c model card from the 23 dec report"
+git push                                        # updates PR #36; never add data/eval/*
+```
+
+**3. Ingest latency and weekly predictions (`grt-latency`).** TimescaleDB has no host port on the Mac, so this runs inside the processor container. It is read-only. Pick a named window that starts on or after the first stored timing:
+
+```sh
+D() { docker compose -f ~/grt-deploy/docker-compose.prod.yml "$@"; }
+D exec -T timescale psql -U grt -d grt -Atc "SELECT min(fetched_at), max(fetched_at), count(*) FROM ingest_timings"
+D exec -T processor /app/.venv/bin/python -m quality.ingest_latency --since 2026-12-16 --until 2026-12-24
+```
+
+Move `--since` to the first full day the first query shows. Quote p50/p99 with the stage name (`stream_to_commit`, `process` or fetch → commit) and the window, as [contracts.md](contracts.md#ingest-latency) defines them.
+
+**4. Prometheus and Grafana (localhost only).** These are the checks from [deploy.md §12](deploy.md#12-monitoring-prometheus--grafana-localhost-only):
+
+```sh
+curl -fsS http://127.0.0.1:9090/-/ready
+curl -fsS http://127.0.0.1:3000/api/health
+curl -s http://127.0.0.1:9090/api/v1/targets | python3 -c 'import json,sys; [print(t["labels"]["job"], t["health"]) for t in json.load(sys.stdin)["data"]["activeTargets"]]'
+open http://127.0.0.1:3000                      # dashboard "GRT pipeline"
+```
+
+On the dashboard, set a named range that starts after monitoring first started (15 Dec or later) and ends now. Write down the uptime panels (wall-clock: minutes the Mac slept count as down), the entities/throughput panels and the predictions-per-week panel. Each one needs its range, and a screenshot is a good idea. For latency, quote `grt-latency` (step 3), not the interpolated panel percentiles.
+
+**5. Recorder coverage, static refresh and the expiry alert.** These must keep working after today. The bus zip in use runs through **25 Apr 2027**, the 7-day alert fires about 18 Apr 2027, and the next bus zip must load before 25 Apr 2027:
+
+```sh
+cd ~/grt-deploy && ops/box-status.sh            # heartbeat < 120 s; static-refresh and watchdog Up; one archive writer
+D exec -T watchdog /app/.venv/bin/python -m quality.status --archive /archive
+D logs --tail=20 static-refresh                 # the --daily loop ran recently without errors
+ops/smoke.sh "$(cat ~/grt-deploy-state/tunnel-url.txt)" --test-alert   # a [TEST] page arrives in Discord
+```
+
+`quality.status` must show `static.bus_static.service_end` = `"2027-04-25"` and `"healthy": true`. The smoke test must report `test_alert.delivered: true`. If `GRT_ALERT_WEBHOOK` isn't set yet, set a free Discord incoming webhook as in [deploy.md](deploy.md) before you leave. Without it, the 18 Apr 2027 expiry alert is only logged. Recorder coverage: only re-measure with the 15 Dec method (the share of 30-second slots with a recorded snapshot in `~/grt-archive/manifest/*.jsonl`, over a named window). If you don't re-measure, leave the README's dated 25 Nov – 15 Dec figure as it is.
+
+**6. README metrics and resume bullets.** Fill the README metrics and the bullet placeholders in [plan.md §10](plan.md#10-metrics-for-resume-bullets-placeholders-only) only from steps 1–5. Each figure gets its source and window, for example `p99 stream_to_commit … ms (grt-latency, 16–23 Dec 2026)`. Label the model figures *preliminary (December; January in-term re-evaluation pending)*. Use "cutting arrival-time error by [Z%]" only if the matched comparison shows a reduction. Leave the user count unfilled unless you measured it. Commit with `docs:` and push.
+
+**7. Merge PR #36** once the card is filled (or deliberately left `TBD` with the reason noted) and CI is green:
+
+```sh
+gh pr checks 36                                 # every check passes
+gh pr merge 36 --merge                          # merge commit, so stage/5c-gbt lands --no-ff
+```
+
+`~/grt-deploy` doesn't need a pull or a restart for this merge. Stage 5c only adds offline model and eval code.
+
+**After 24 Dec.** The live stack on the Mac keeps running: poller, processor, daily static refresh, watchdog (staleness and expiry alerts), API, proxy, tunnel, backups, Prometheus and Grafana. The archive writer keeps running too. Keep the Mac plugged in with the lid open, because every sleep is a recording gap that can't be recovered. **Mon 11 Jan 2027:** the planned in-term re-evaluation ([plan.md](plan.md#january-in-term-re-evaluation--from-mon-11-jan-2027-planned-after-the-24-dec-project-end)). It uses the same harness, lead (600 s), staleness cap (300 s) and predictors, with test dates on in-term January weekdays and training only on earlier days. Run it with a fresh dump through the Wed runbook and this checklist. It replaces the preliminary figures, keeps December and holiday as labelled slices, and is the only source for the final model resume bullet. Re-post the UW page when Winter term starts ([plan.md §11](plan.md#11-getting-real-users)). The user-count bullet can only come from measurements taken after that post.
 
 ## Stage 5d: UW page polish + launch (page Sun 6 Dec; launch Mon 7 Dec; was Fri 4 / Sat 5 Dec)
 

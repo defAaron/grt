@@ -88,7 +88,11 @@ by `grt-eval --markdown` (`model/eval/markdown.py::report_to_markdown`) in the W
 restored backup. Do not edit cells by hand and do not reformat. Until then every value is `TBD`.
 
 There are three marked blocks. For each, replace everything between its `BEGIN` and `END` markers
-(keep the marker lines) with the matching part of `data/eval/report.md`:
+(keep the marker lines) with the matching part of `data/eval/report.md`. Do it with the helper,
+not by hand: `uv run python -m model.eval.markdown data/eval/report.md --apply-card
+docs/model-card-5c.md` replaces all three blocks atomically, keeps everything outside them, and
+refuses without writing if a marker or report section is missing or malformed (step 1 of the
+"Thu 24 Dec wrap-up checklist" in `docs/stages.md`):
 
 | Block | Paste from `data/eval/report.md` |
 | --- | --- |
@@ -102,7 +106,8 @@ column in the slice tables is fixed by code (`schedule` is the only reference pr
 result. In the December run the `period:holiday` and `period:in_term_winter` slices have no test
 dates, so they print eligible 0, matched 0 and `—` in every metric cell; that is expected.
 `tests/model/test_model_card.py` checks that these blocks keep the generator's headings, table
-headers and row labels.
+headers and row labels, and that the card is either all `TBD` or fully filled with the promotion
+decision recorded; a half-filled card fails.
 
 <!-- BEGIN grt-eval --markdown: Setup and totals -->
 
@@ -312,9 +317,13 @@ uv run grt-eval --labels data/eval/labels.csv --grt data/eval/grt.csv \
 
 A saved JSON report can be re-rendered with
 `uv run python -m model.eval.markdown data/eval/report.json --out data/eval/report.md`
-(add `--force` to overwrite).
+(add `--force` to overwrite). The rendered report is applied to this card with
+`uv run python -m model.eval.markdown data/eval/report.md --apply-card docs/model-card-5c.md`.
+The Thu 24 Dec steps after that (promotion decision, tests, wrap-up metrics, merging PR #36) are
+the "Thu 24 Dec wrap-up checklist" in `docs/stages.md`.
 
 ## Changelog
 
 - 20 Dec 2026: template created. All values `TBD`.
 - 21 Dec 2026: result tables aligned with grt-eval --markdown output; still all TBD.
+- 24 Dec 2026: `--apply-card` helper and the Thu 24 Dec wrap-up checklist linked; still all TBD.
