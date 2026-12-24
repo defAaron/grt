@@ -121,6 +121,10 @@ WITH cur AS (
       ON f.feed_type = %(feed)s AND f.header_timestamp = p.prev_header AND f.version_id = p.version_id
      AND f.trip_id = p.trip_id AND f.service_date = p.service_date AND f.stop_sequence < p.low
      AND f.predicted_at IS NOT NULL
+     -- Implied by prev_header, but only constant bounds let the planner skip old chunks. Without
+     -- them it can hash-join against a scan of every stored fact, on every snapshot.
+     AND f.header_timestamp < %(header)s
+     AND f.header_timestamp >= %(header)s - interval '6 hours'
 ), last2 AS (
     SELECT g.*, l.predicted_at, l.rn FROM gone g
     CROSS JOIN LATERAL (
