@@ -1,19 +1,33 @@
 """Render a Stage 5c walk-forward report (:func:`model.eval.harness.run_walkforward`) as markdown.
 
     uv run python -m model.eval.markdown report.json --out report.md
+    uv run python -m model.eval.markdown report.md --apply-card docs/model-card-5c.md
 
 :func:`report_to_markdown` is a pure function: it formats the fields already in the report and
 never computes a new statistic. Fractions print as percentages with one decimal, seconds with one
 decimal, and anything missing (``None``, an absent key, or an empty ``{"n": 0}`` metrics dict) as
 ``—``. The output is deterministic for a given report, so the tables can be pasted into the model
 card as they are.
+
+``--apply-card CARD`` takes a rendered ``report.md`` instead of the JSON and replaces the three
+marked blocks of the model card (``Setup and totals``, ``Slices``, ``Folds``) between their
+``<!-- BEGIN grt-eval --markdown: NAME -->`` / ``<!-- END ... -->`` lines with the matching
+sections of the report, wholesale and unchanged (:func:`apply_report_to_card`). Everything outside
+the markers is kept byte for byte, and the marker lines stay. It refuses, without writing, when a
+marker is missing, repeated, out of order, nested or malformed, or when a report section is
+missing. The card is written atomically (temporary file in the same directory, then rename).
+Applying the same report twice gives the same card.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
+import re
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -250,23 +264,188 @@ def report_to_markdown(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+# --- applying a report to the model card ------------------------------------------------
+
+MARKER_TOOL = "grt-eval --markdown"
+
+# (marker name, first line of the section in report.md, line the section stops before)
+CARD_BLOCKS: tuple[tuple[str, str, str], ...] = (
+    ("Setup and totals", "## Setup", "## Slices"),
+    ("Slices", "## Slices", "## Folds"),
+    ("Folds", "## Folds", "---"),
+)
+
+# Anything that looks like one of our markers, well-formed or not.
+_MARKER_LIKE = re.compile(r"<!--.*\b(BEGIN|END)\b.*grt-eval|<!--\s*(BEGIN|END)\b", re.IGNORECASE)
+
+
+def begin_marker(name: str) -> str:
+    return f"<!-- BEGIN {MARKER_TOOL}: {name} -->"
+
+
+def end_marker(name: str) -> str:
+    return f"<!-- END {MARKER_TOOL}: {name} -->"
+
+
+def _trim_blank(lines: list[str]) -> list[str]:
+    i, j = 0, len(lines)
+    while i < j and not lines[i].strip():
+        i += 1
+    while j > i and not lines[j - 1].strip():
+        j -= 1
+    return lines[i:j]
+
+
+def report_sections(report_md: str) -> dict[str, list[str]]:
+    """The card blocks' sections of a rendered report, keyed by marker name.
+
+    Each section runs from its start heading up to, not including, the next block's heading (or,
+    for Folds, the standalone ``---`` line before the footer). Every start heading must appear
+    exactly once and in order, or ``ValueError`` is raised.
+    """
+    lines = report_md.replace("\r\n", "\n").split("\n")
+    out: dict[str, list[str]] = {}
+    prev = -1
+    for name, start, stop in CARD_BLOCKS:
+        hits = [k for k, line in enumerate(lines) if line.rstrip() == start]
+        if len(hits) != 1:
+            raise ValueError(
+                f"report: expected exactly one {start!r} line for block {name!r}, found {len(hits)}"
+            )
+        i = hits[0]
+        if i <= prev:
+            raise ValueError(f"report: {start!r} is out of order")
+        j = next((k for k in range(i + 1, len(lines)) if lines[k].rstrip() == stop), None)
+        if j is None:
+            raise ValueError(f"report: block {name!r} has no {stop!r} line after {start!r}")
+        body = _trim_blank(lines[i:j])
+        for line in body:
+            if _MARKER_LIKE.search(line):
+                raise ValueError(f"report: block {name!r} contains a marker-like line: {line!r}")
+        out[name] = body
+        prev = i
+    return out
+
+
+def _card_marker_positions(lines: list[str]) -> list[tuple[int, int]]:
+    known = {begin_marker(n) for n, _, _ in CARD_BLOCKS} | {end_marker(n) for n, _, _ in CARD_BLOCKS}
+    for k, line in enumerate(lines):
+        if _MARKER_LIKE.search(line) and line.strip() not in known:
+            raise ValueError(f"card line {k + 1}: malformed or unknown marker: {line.strip()!r}")
+        if line.strip() in known and line != line.strip():
+            raise ValueError(f"card line {k + 1}: marker must be alone on its line: {line!r}")
+    positions = []
+    prev_end = -1
+    for name, _, _ in CARD_BLOCKS:
+        b = [k for k, line in enumerate(lines) if line == begin_marker(name)]
+        e = [k for k, line in enumerate(lines) if line == end_marker(name)]
+        if len(b) != 1 or len(e) != 1:
+            raise ValueError(
+                f"card: block {name!r} needs exactly one BEGIN and one END marker "
+                f"(found {len(b)} BEGIN, {len(e)} END)"
+            )
+        i, j = b[0], e[0]
+        if not i < j:
+            raise ValueError(f"card: block {name!r} has END before BEGIN")
+        if i <= prev_end:
+            raise ValueError(f"card: block {name!r} overlaps or precedes the block before it")
+        positions.append((i, j))
+        prev_end = j
+    return positions
+
+
+def apply_report_to_card(card_text: str, report_md: str) -> str:
+    """Replace the card's three marked blocks with the matching sections of ``report_md``.
+
+    Pure: lines outside the blocks, and the marker lines themselves, are returned unchanged. Each
+    block becomes: BEGIN marker, blank line, the report section, blank line, END marker. Raises
+    ``ValueError`` (and changes nothing) if any marker or report section is missing or malformed.
+    """
+    sections = report_sections(report_md)
+    lines = card_text.split("\n")
+    positions = _card_marker_positions(lines)
+    out: list[str] = []
+    cursor = 0
+    for (name, _, _), (i, j) in zip(CARD_BLOCKS, positions, strict=True):
+        out += lines[cursor:i + 1]
+        out += ["", *sections[name], ""]
+        cursor = j
+    out += lines[cursor:]
+    return "\n".join(out)
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` via a temporary file in the same directory and a rename."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        if path.exists():
+            os.chmod(tmp, path.stat().st_mode & 0o7777)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _apply_card(args: argparse.Namespace) -> None:
+    card: Path = args.apply_card
+    target: Path = args.out or card
+    if args.out and args.out.exists() and not args.force:
+        raise ValueError(f"{args.out} exists; pass --force to overwrite")
+    report_md = args.report.read_text(encoding="utf-8")
+    if report_md.lstrip().startswith("{"):
+        raise ValueError(
+            f"{args.report} looks like JSON; --apply-card takes the rendered report.md "
+            "(render it first with --out report.md)"
+        )
+    card_text = card.read_text(encoding="utf-8")
+    new = apply_report_to_card(card_text, report_md)
+    if target == card and new == card_text:
+        print(f"model.eval.markdown: {card} already matches {args.report}; not rewritten", file=sys.stderr)
+        return
+    write_atomic(target, new)
+    names = ", ".join(n for n, _, _ in CARD_BLOCKS)
+    print(f"model.eval.markdown: wrote {target} ({names} from {args.report})", file=sys.stderr)
+
+
 # --- CLI ----------------------------------------------------------------------------------
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m model.eval.markdown",
-        description="Render a saved Stage 5c JSON report (python -m model.eval --out) as markdown.",
+        description="Render a saved Stage 5c JSON report (python -m model.eval --out) as markdown, "
+        "or apply a rendered report.md to the model card's marked blocks (--apply-card).",
     )
-    p.add_argument("report", type=Path, help="JSON report written by python -m model.eval")
-    p.add_argument("--out", type=Path, help="write the markdown here (default: stdout)")
+    p.add_argument(
+        "report", type=Path,
+        help="JSON report written by python -m model.eval (with --apply-card: the rendered report.md)",
+    )
+    p.add_argument(
+        "--out", type=Path,
+        help="write the markdown here (default: stdout); with --apply-card, write the updated card "
+        "here instead of in place",
+    )
     p.add_argument("--force", action="store_true", help="overwrite --out if it exists")
+    p.add_argument(
+        "--apply-card", type=Path, metavar="CARD",
+        help="replace the Setup and totals, Slices and Folds blocks of CARD (e.g. "
+        "docs/model-card-5c.md) between their BEGIN/END markers with the matching sections of "
+        "the report.md given as REPORT; atomic, refuses on missing or malformed markers",
+    )
     return p
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.apply_card:
+            _apply_card(args)
+            return 0
         if args.out and args.out.exists() and not args.force:
             raise ValueError(f"{args.out} exists; pass --force to overwrite")
         report = json.loads(args.report.read_text())
@@ -285,4 +464,4 @@ if __name__ == "__main__":  # pragma: no cover
     sys.exit(main())
 
 
-__all__ = ["main", "report_to_markdown"]
+__all__ = ["apply_report_to_card", "main", "report_sections", "report_to_markdown"]
