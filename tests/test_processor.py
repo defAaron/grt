@@ -11,7 +11,7 @@ from google.transit.gtfs_realtime_pb2 import FeedMessage
 
 from ingest.static_refresh import refresh
 from processor.__main__ import replay
-from processor.process import _tu_rows, process_snapshot, service_date
+from processor.process import STABLE_DROPOFF, _tu_rows, process_snapshot, service_date
 from processor.rule_eval import expected_realized
 from tests.conftest import needs_db
 
@@ -136,3 +136,34 @@ def test_wrong_start_date_leaves_stops_unresolved(pg, tmp_path):
     assert facts == [(date(2026, 11, 30), 0), (date(2026, 11, 30), 0)]
     realized = pg.execute("SELECT service_date, source FROM realized_arrivals").fetchall()
     assert realized == [(date(2026, 11, 30), "stopped_at")]
+
+
+def plan_relations(node):
+    """Every relation name in an EXPLAIN (FORMAT JSON) plan, repeated once per scan."""
+    if "Relation Name" in node:
+        yield node["Relation Name"]
+    for child in node.get("Plans", ()):
+        yield from plan_relations(child)
+
+
+@needs_db
+def test_dropoff_skips_old_chunks_when_finding_the_previous_snapshot(pg):
+    refresh(REPLAY, pg)
+    replay(pg, REPLAY, [DAY])
+    # Copy one fact 30 days back so that an old chunk exists.
+    pg.execute(
+        """INSERT INTO stop_arrival_facts (feed_type, header_timestamp, entity_id, version_id, trip_id,
+                                           stop_sequence, service_date, scheduled_at, predicted_at)
+           SELECT feed_type, header_timestamp - interval '30 days', entity_id, version_id, trip_id,
+                  stop_sequence, service_date, scheduled_at, predicted_at
+           FROM stop_arrival_facts WHERE predicted_at IS NOT NULL LIMIT 1"""
+    )
+    old_chunk, header = pg.execute(
+        """SELECT (SELECT c.relname FROM stop_arrival_facts f JOIN pg_class c ON c.oid = f.tableoid
+                   ORDER BY f.header_timestamp LIMIT 1),
+                  (SELECT max(header_timestamp) FROM stop_arrival_facts)"""
+    ).fetchone()
+    params = {"feed": "bus_tu", "header": header, "stable": 30}
+    plan = pg.execute("EXPLAIN (FORMAT JSON) " + STABLE_DROPOFF, params).fetchone()[0][0]["Plan"]
+    # Only the per-stop "last two predictions" lookup, an index probe with LIMIT 2, may reach it.
+    assert list(plan_relations(plan)).count(old_chunk) == 1
