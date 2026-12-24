@@ -7,6 +7,18 @@ check that every marked block in the card matches the generator's headings, tabl
 separators, column counts, row labels and summary-line format, with every value left as ``TBD``.
 If ``model/eval/markdown.py`` changes its headers or order, these tests fail until the card is
 updated.
+
+The card is in one of two modes, and every test runs in both:
+
+- **template** (the checked-in card until the real run): every result cell, summary value and
+  the promotion decision is ``TBD``;
+- **filled** (after ``python -m model.eval.markdown data/eval/report.md --apply-card
+  docs/model-card-5c.md`` and a recorded promotion decision): no ``TBD`` is left in any block or
+  in the promotion decision, and the layout still matches the generator.
+
+A card that mixes the two (some cells filled, some ``TBD``) fails. The ``applied`` parameter
+fills a copy of the card in memory from the synthetic report with the real helper, so the helper's
+output is checked by the same tests; the file on disk is never written.
 """
 
 from __future__ import annotations
@@ -19,7 +31,7 @@ from pathlib import Path
 import pytest
 
 from model.eval.__main__ import main as eval_main
-from model.eval.markdown import FOLD_HEADERS, SLICE_HEADERS
+from model.eval.markdown import FOLD_HEADERS, SLICE_HEADERS, apply_report_to_card
 from tests.model.test_eval_harness import build_dataset
 from tests.model.test_eval_io import write_grt, write_labels
 
@@ -73,9 +85,62 @@ def generated(tmp_path_factory) -> str:
     return md.read_text()
 
 
-@pytest.fixture(scope="module")
-def card() -> str:
-    return CARD.read_text()
+def _fill_promotion(card: str) -> str:
+    lines = card.splitlines(keepends=True)
+    i = lines.index("## Promotion decision\n")
+    j = next(k for k in range(i + 1, len(lines)) if lines[k].startswith("## "))
+    return "".join([*lines[:i + 1], "\nSynthetic decision for the filled-mode test only.\n\n", *lines[j:]])
+
+
+@pytest.fixture(scope="module", params=["repo", "applied"])
+def card(request, generated) -> str:
+    text = CARD.read_text()
+    if request.param == "applied":
+        text = _fill_promotion(apply_report_to_card(text, generated))
+    return text
+
+
+def _result_cells(card: str) -> list[str]:
+    """Every value the real run fills: table body cells (not row labels or roles) and summaries."""
+    cells = []
+    for name, _, _ in BLOCKS:
+        block = _card_block(card, name)
+        for table in _tables(block):
+            slice_table = _cells(table[0]) == list(SLICE_HEADERS)
+            for row in table[2:]:
+                cells += [c for k, c in enumerate(_cells(row)) if k and not (slice_table and k == ROLE_COL)]
+        for line in block:
+            m = SUMMARY.match(line)
+            if m:
+                cells += list(m.groups())
+    return cells
+
+
+def _promotion(card: str) -> str:
+    lines = card.splitlines()
+    i = lines.index("## Promotion decision")
+    section = []
+    for line in lines[i + 1:]:
+        if line.startswith("## "):
+            break
+        section.append(line)
+    return "\n".join(section)
+
+
+def card_mode(card: str) -> str:
+    """``"template"`` or ``"filled"``; raises AssertionError for a half-filled card."""
+    cells = _result_cells(card)
+    assert cells, "the card's blocks hold no result cells"
+    tbd = [c == TBD for c in cells]
+    promotion_tbd = TBD in _promotion(card)
+    if all(tbd) and promotion_tbd:
+        return "template"
+    if not any(tbd) and not promotion_tbd:
+        return "filled"
+    raise AssertionError(
+        f"card is half filled: {sum(tbd)} of {len(cells)} result cells are TBD, "
+        f"promotion decision {'TBD' if promotion_tbd else 'recorded'}"
+    )
 
 
 def _card_block(card: str, name: str) -> list[str]:
@@ -180,15 +245,43 @@ def test_block_row_labels_match(card, generated, name):
         assert [_cells(r)[0] for r in a[2:]] == [_cells(r)[0] for r in b[2:]], b[0]
 
 
-def test_slices_block_is_the_generator_shape_with_tbd(card, generated):
+def test_card_is_wholly_template_or_wholly_filled(card):
+    assert card_mode(card) in {"template", "filled"}
+
+
+def test_repo_card_mode_is_consistent():
+    """The checked-in card on its own: all TBD, or (after the real run) fully filled."""
+    assert card_mode(CARD.read_text()) in {"template", "filled"}
+
+
+def test_half_filled_card_is_rejected(generated):
+    filled = _fill_promotion(apply_report_to_card(CARD.read_text(), generated))
+    assert card_mode(filled) == "filled"
+    lines = filled.split("\n")
+    k = next(i for i, line in enumerate(lines) if line.startswith("| candidates |"))
+    lines[k] = "| candidates | TBD |"
+    with pytest.raises(AssertionError, match="half filled"):
+        card_mode("\n".join(lines))
+    # Cells filled but the promotion decision left TBD is half filled too.
+    with pytest.raises(AssertionError, match="half filled"):
+        card_mode(filled.replace("Synthetic decision for the filled-mode test only.", "`TBD`", 1))
+
+
+def test_slices_block_is_the_generator_shape(card, generated):
     """Heading, intro paragraph, slice order, summary lines, headers, rows and roles all match."""
     theirs = _generated_block(generated, "## Slices", "## Folds")
-    assert _card_block(card, "Slices") == _templated(theirs, keep_role=True)
+    ours = _card_block(card, "Slices")
+    assert _templated(ours, keep_role=True) == _templated(theirs, keep_role=True)
+    if card_mode(card) == "template":
+        assert ours == _templated(theirs, keep_role=True)
 
 
-def test_setup_and_totals_block_is_the_generator_shape_with_tbd(card, generated):
+def test_setup_and_totals_block_is_the_generator_shape(card, generated):
     theirs = _generated_block(generated, "## Setup", "## Slices")
-    assert _card_block(card, "Setup and totals") == _templated(theirs, keep_role=False)
+    ours = _card_block(card, "Setup and totals")
+    assert _templated(ours, keep_role=False) == _templated(theirs, keep_role=False)
+    if card_mode(card) == "template":
+        assert ours == _templated(theirs, keep_role=False)
 
 
 def test_folds_block_shape(card, generated):
@@ -199,22 +292,33 @@ def test_folds_block_shape(card, generated):
     ]
     (table,) = _tables(ours)
     assert _cells(table[0]) == list(FOLD_HEADERS)
-    assert table[2:], "the template shows at least one fold row"
+    assert table[2:], "the card shows at least one fold row"
+    template = card_mode(card) == "template"
     for row in table[2:]:
-        assert _cells(row) == [TBD] * len(FOLD_HEADERS)
+        cells = _cells(row)
+        assert len(cells) == len(FOLD_HEADERS)
+        if template:
+            assert cells == [TBD] * len(FOLD_HEADERS)
+        else:
+            assert TBD not in cells, row
 
 
-def test_slice_summary_lines_are_tbd(card):
+def test_slice_summary_lines(card):
     block = _card_block(card, "Slices")
     summaries = [line for line in block if line.startswith("eligible ")]
     headings = [line for line in block if line.startswith("### Slice ")]
     assert summaries and len(summaries) == len(headings)
-    assert all(line == SUMMARY_TBD for line in summaries)
+    if card_mode(card) == "template":
+        assert all(line == SUMMARY_TBD for line in summaries)
+    else:
+        assert all(SUMMARY.match(line) and TBD not in line for line in summaries)
 
 
-def test_no_result_number_in_the_slices_block(card):
-    """Only the predictor name and role cells may hold anything but TBD; no digits anywhere else."""
+def test_no_result_number_in_the_template_slices_block(card):
+    """Template: only the predictor name and role cells may hold anything but TBD, and no digits
+    appear anywhere else. Filled: no TBD is left in any cell."""
     block = _card_block(card, "Slices")
+    template = card_mode(card) == "template"
     for table in _tables(block):
         assert _cells(table[0]) == list(SLICE_HEADERS)
         for row in table[2:]:
@@ -222,29 +326,29 @@ def test_no_result_number_in_the_slices_block(card):
             assert cells[ROLE_COL] in {"headline", "reference"}
             for k, cell in enumerate(cells):
                 if k not in (0, ROLE_COL):
-                    assert cell == TBD, row
-    for line in block:
-        if line.startswith("#") or line.startswith("|"):
-            continue
-        assert not re.search(r"\d", line), line
+                    assert (cell == TBD) if template else (cell != TBD), row
+    if template:
+        for line in block:
+            if line.startswith("#") or line.startswith("|"):
+                continue
+            assert not re.search(r"\d", line), line
 
 
 @pytest.mark.parametrize("name", ["Setup and totals", "Folds"])
-def test_no_result_number_in_other_blocks(card, name):
+def test_no_result_number_in_other_template_blocks(card, name):
+    template = card_mode(card) == "template"
     for table in _tables(_card_block(card, name)):
         for row in table[2:]:
-            assert all(c == TBD for c in _cells(row)[1:]), row
+            cells = _cells(row)[1:]
+            assert all((c == TBD) if template else (c != TBD) for c in cells), row
 
 
-def test_promotion_decision_still_tbd(card):
-    lines = card.splitlines()
-    i = lines.index("## Promotion decision")
-    section = []
-    for line in lines[i + 1:]:
-        if line.startswith("## "):
-            break
-        section.append(line)
-    assert TBD in "\n".join(section)
+def test_promotion_decision_matches_mode(card):
+    section = _promotion(card)
+    if card_mode(card) == "template":
+        assert TBD in section
+    else:
+        assert TBD not in section and section.strip()
 
 
 def test_card_keeps_disclaimer_and_eccc_note(card):
