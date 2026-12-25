@@ -693,36 +693,59 @@ Train a small gradient-boosted tree and compare its MAE with GRT and the histori
 - Merge evaluations: both branches passed every gate and merged `--no-ff`. Scope: `git diff --stat` showed only the owned paths. Verification: offline `pytest` and `ruff`. Conflicts: `git merge-tree`. Clean state: no debug artifacts, no temp files. After both merges the stage branch has 386 passed, 30 skipped (DB tests, offline), and ruff is clean. No live DB, Redis, container or real data was touched.
 - **Still for Aaron:** run the Wed 23 Dec runbook, then the Thu 24 Dec checklist.
 
+
 ### Wed 23 Dec runbook
 
 Copy-paste steps for the Wed 23 Dec real-data run on Aaron's Mac. They work in zsh (the macOS default) and bash. **The live stack stays up the whole time.** Don't run the `stop` line or `ops/box-up.sh` from [deploy.md §8](deploy.md#8-backups-and-restore) (that's disaster recovery), and don't set `GRT_DB=grt_restore` in `.env`. TimescaleDB has no host port on the Mac, so every database step runs inside the running `timescale` container through `docker compose exec`. Everything below reads or writes only `grt_restore`, never the live `grt`.
 
-**0. Before you start.** The recorder heartbeat is fresh, the Mac is on AC power, and the checkout is current:
+**0. Before you start.** The recorder heartbeat is fresh, the Mac is on AC power, and the checkout is current. The first line lets interactive zsh accept the trailing `# ...` comments below (it is off by default; bash ignores the line). **macOS prerequisite (once, free):** LightGBM needs the OpenMP runtime. Without it every model test and `grt-eval --predictor model.gbt:...` fails with an `OSError` about `libomp.dylib`, so run `brew install libomp` before `uv run pytest`:
 
 ```sh
+setopt interactivecomments 2>/dev/null
+brew list libomp >/dev/null 2>&1 || brew install libomp   # macOS only; Homebrew, free
 cd ~/grt-deploy && ops/box-status.sh          # heartbeat < 2 min, containers up
 cd ~/Desktop/coding/grt                       # your working checkout, not ~/grt-deploy
 git fetch && git checkout stage/5c-gbt && git pull --ff-only
 uv sync --locked
+uv run pytest -q && uv run ruff check .       # offline; must pass before you go on
 echo "GRT_DB=${GRT_DB:-unset}"                # if it says grt_restore: unset GRT_DB
 ```
 
-**1. Helper and dump.** Use a shell function, not `D="docker compose ..."`, because zsh doesn't split `$D` into words. The dump must be newer than 23 Dec 04:30 Toronto (`09:30Z` in the file name), so the 22 Dec service day is complete. If it's older (the Mac slept), take a fresh one with the normal backup script, which only runs `pg_dump`:
+**1. Helper and dump.** Use a shell function, not `D="docker compose ..."`, because zsh doesn't split `$D` into words. The live Mac stack runs as Compose project **`grt-prod`** (`ops/box-lib.sh` exports it), so the helper passes `-p grt-prod`. Without it, Compose takes the project name from the deploy checkout's compose file and `.env`, and that can be a different project (an older `name: grt` is the Mac's dev stack), so `exec` either fails or reaches the wrong database. `export COMPOSE_PROJECT_NAME=grt-prod` does the same for `grt-export-eval --docker-compose` and its `--print-sql` lines, which call `docker compose` themselves. If you open a new terminal, re-run the first two lines. The dump must be newer than 23 Dec 04:30 Toronto (`09:30Z` in the file name), so the 22 Dec service day is complete. If it's older (the Mac slept), take a fresh one with the normal backup script, which only runs `pg_dump`:
 
 ```sh
-D() { docker compose -f ~/grt-deploy/docker-compose.prod.yml "$@"; }
-D ps timescale                                # must be running (healthy)
+export COMPOSE_PROJECT_NAME=grt-prod
+D() { docker compose -p grt-prod -f ~/grt-deploy/docker-compose.prod.yml "$@"; }
+D ps timescale                                # must list grt-prod-timescale-1, running (healthy); else stop
 DUMP=$(ls -t ~/grt-backups/db/grt-*.dump | head -1); echo "$DUMP"
 # only if that stamp is before 20261223T0930Z:
 (cd ~/grt-deploy && ops/backup.sh) && DUMP=$(ls -t ~/grt-backups/db/grt-*.dump | head -1); echo "$DUMP"
 ```
 
-**2. Disk check.** `grt_restore` takes about as much space as the live database. Free space on the data volume should be at least twice the live size:
+**2. Disk check (real Mac free space).** On macOS, Docker Desktop keeps every container's data in one sparse virtual disk file on the Mac's own disk. `df` *inside* a container reports that virtual disk's size limit (for example ~275 GB free), **not** what the Mac actually has left. `df -h ~` on the host is the limit that counts. If the Mac fills up during a restore, the live database's writes fail too, because it sits on the same virtual disk. The two size queries are read-only on the live `grt`:
 
 ```sh
-D exec -T timescale psql -U grt -d postgres -Atc "SELECT pg_size_pretty(pg_database_size('grt'))"
-D exec -T timescale df -h /var/lib/postgresql/data
+df -h ~                                       # REAL free space on the Mac (Avail): this decides
+D exec -T timescale df -h /var/lib/postgresql/data   # Docker's virtual disk limit only, not host space
+D exec -T timescale psql -U grt -d grt -Atc "SELECT hypertable_name, pg_size_pretty(hypertable_size(format('%I.%I', hypertable_schema, hypertable_name)::regclass)) FROM timescaledb_information.hypertables ORDER BY 1"
+D exec -T timescale psql -U grt -d grt -Atc "SELECT 'full_restore ' || pg_size_pretty(pg_database_size('grt'))"
 ```
+
+Pick by `df -h ~`'s Avail, keeping at least 10 GB spare for the live stack, which keeps writing:
+
+- Avail ≥ `full_restore` + 10 GB: full restore, step 3.
+- Otherwise: free space safely (below), then check again. If it still doesn't fit, **stop before any restore**. The card stays `TBD`, and the reason goes in the progress note.
+
+Freeing space without touching the live stack. Build cache and dangling images are safe to remove. The next `ops/box-up.sh` just rebuilds more slowly:
+
+```sh
+docker system df                              # "Build Cache" and "Images" show what is reclaimable
+docker builder prune -f                       # build cache only; running containers and volumes untouched
+docker image prune -f                         # dangling (untagged) images only
+df -h ~                                       # Docker Desktop may take a minute to hand space back
+```
+
+Never run `docker system prune --volumes`, `docker volume prune` or `docker compose down -v`. They can delete the live `grt-prod_timescale-data` volume or the dev `grt_*` volumes. Never delete `~/grt-archive`.
 
 **3. Restore into `grt_restore` (no service stops).** `timescaledb_pre_restore()`/`post_restore()` affect only the database they run in. The last command unschedules `grt_restore`'s own compression jobs, so the copy stays static and doesn't take CPU from the live stack:
 
@@ -736,7 +759,9 @@ D exec -T timescale psql -U grt -d grt_restore -c "SELECT current_database(), mi
 
 The last line must say `grt_restore`, with a max service date of at least 2026-12-22. Write down nothing from it except "restore OK". The figures come only from the report.
 
-**4. Export the two CSVs from `grt_restore`.** This runs `psql` inside the container in read-only UTC sessions. It refuses `grt`, `$POSTGRES_DB` and `$GRT_DB`, any session that isn't read-only, UTC and `grt_restore`, and any existing output file:
+**Watch the disk during the restore.** In a second terminal, run step 1's first two lines, then `while sleep 30; do df -h ~ | tail -1; done`. If Avail falls under 5 GB, abort from that terminal with step 7's `DROP DATABASE grt_restore WITH (FORCE)` line. `FORCE` ends the `pg_restore` session, and dropping the database frees its space.
+
+**4. Export the two CSVs from `grt_restore`.** This runs `psql` inside the container in read-only UTC sessions. It reaches the `grt-prod` project only because step 1 exported `COMPOSE_PROJECT_NAME=grt-prod` (check with `echo $COMPOSE_PROJECT_NAME`). It refuses `grt`, `$POSTGRES_DB` and `$GRT_DB`, any session that isn't read-only, UTC and `grt_restore`, and any existing output file:
 
 ```sh
 uv run grt-export-eval --docker-compose ~/grt-deploy/docker-compose.prod.yml --dbname grt_restore \
@@ -769,7 +794,7 @@ caffeinate -i uv run grt-eval --labels data/eval/labels.csv --grt data/eval/grt.
 
 ```sh
 D exec -T timescale psql -U grt -d postgres -c "DROP DATABASE grt_restore WITH (FORCE);"
-D exec -T timescale df -h /var/lib/postgresql/data
+df -h ~                                       # real Mac free space is back (may take a minute)
 cd ~/grt-deploy && ops/box-status.sh          # heartbeat fresh, everything still up
 ```
 
@@ -779,7 +804,7 @@ Copy-paste steps for Thu 24 Dec on Aaron's Mac, after the [Wed 23 Dec runbook](#
 
 If the Wed run didn't happen, or preflight said NOT READY, skip steps 1–2. The card stays all `TBD`, and the reason goes in the progress note. Steps 3–6 still apply.
 
-**1. Apply the report to the model card.** Run this in your working checkout, not `~/grt-deploy`. If you exported to another directory (for example `data/eval-1223`), use that path:
+**1. Apply the report to the model card.** Run this in your working checkout, not `~/grt-deploy`. On macOS, `brew install libomp` (free) must already be done, as in the runbook's step 0. Otherwise LightGBM fails and the `uv run pytest` in step 2 fails with it. If you exported to another directory (for example `data/eval-1223`), use that path:
 
 ```sh
 cd ~/Desktop/coding/grt && git checkout stage/5c-gbt && git pull --ff-only && uv sync --locked
@@ -801,7 +826,8 @@ git push                                        # updates PR #36; never add data
 **3. Ingest latency and weekly predictions (`grt-latency`).** TimescaleDB has no host port on the Mac, so this runs inside the processor container. It is read-only. Pick a named window that starts on or after the first stored timing:
 
 ```sh
-D() { docker compose -f ~/grt-deploy/docker-compose.prod.yml "$@"; }
+export COMPOSE_PROJECT_NAME=grt-prod
+D() { docker compose -p grt-prod -f ~/grt-deploy/docker-compose.prod.yml "$@"; }
 D exec -T timescale psql -U grt -d grt -Atc "SELECT min(fetched_at), max(fetched_at), count(*) FROM ingest_timings"
 D exec -T processor /app/.venv/bin/python -m quality.ingest_latency --since 2026-12-16 --until 2026-12-24
 ```
