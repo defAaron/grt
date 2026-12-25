@@ -728,12 +728,13 @@ DUMP=$(ls -t ~/grt-backups/db/grt-*.dump | head -1); echo "$DUMP"
 df -h ~                                       # REAL free space on the Mac (Avail): this decides
 D exec -T timescale df -h /var/lib/postgresql/data   # Docker's virtual disk limit only, not host space
 D exec -T timescale psql -U grt -d grt -Atc "SELECT hypertable_name, pg_size_pretty(hypertable_size(format('%I.%I', hypertable_schema, hypertable_name)::regclass)) FROM timescaledb_information.hypertables ORDER BY 1"
-D exec -T timescale psql -U grt -d grt -Atc "SELECT 'full_restore ' || pg_size_pretty(pg_database_size('grt'))"
+D exec -T timescale psql -U grt -d grt -Atc "SELECT 'full_restore ' || pg_size_pretty(pg_database_size('grt')), 'eval_only_restore ' || pg_size_pretty(hypertable_size('stop_arrival_facts') + (SELECT sum(pg_total_relation_size(c.oid)) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r')::bigint)"
 ```
 
 Pick by `df -h ~`'s Avail, keeping at least 10 GB spare for the live stack, which keeps writing:
 
 - Avail ≥ `full_restore` + 10 GB: full restore, step 3.
+- Otherwise, Avail ≥ `eval_only_restore` + 10 GB: the low-disk restore, step 3-low below.
 - Otherwise: free space safely (below), then check again. If it still doesn't fit, **stop before any restore**. The card stays `TBD`, and the reason goes in the progress note.
 
 Freeing space without touching the live stack. Build cache and dangling images are safe to remove. The next `ops/box-up.sh` just rebuilds more slowly:
@@ -759,7 +760,54 @@ D exec -T timescale psql -U grt -d grt_restore -c "SELECT current_database(), mi
 
 The last line must say `grt_restore`, with a max service date of at least 2026-12-22. Write down nothing from it except "restore OK". The figures come only from the report.
 
-**Watch the disk during the restore.** In a second terminal, run step 1's first two lines, then `while sleep 30; do df -h ~ | tail -1; done`. If Avail falls under 5 GB, abort from that terminal with step 7's `DROP DATABASE grt_restore WITH (FORCE)` line. `FORCE` ends the `pg_restore` session, and dropping the database frees its space.
+**Watch the disk during any restore (3 or 3-low).** In a second terminal, run step 1's first two lines, then `while sleep 30; do df -h ~ | tail -1; done`. If Avail falls under 5 GB, abort from that terminal with step 7's `DROP DATABASE grt_restore WITH (FORCE)` line. `FORCE` ends the `pg_restore` session, and dropping the database frees its space.
+
+**3-low. Low-disk restore: only what `grt-export-eval` reads.** The export SQL (`model/eval/export.py`) reads only the view `arrival_delays` (over `realized_arrivals`, `stop_times`, `trips` and `stops`), the tables `realized_arrivals` and `stop_times`, the hypertable `stop_arrival_facts`, and the function `gtfs_time()`. This variant restores the **whole schema**: every table, view, function, index, foreign key and the TimescaleDB catalog. It loads row data for everything except the chunks of the other hypertables (`vehicle_positions`, `trip_updates` and `ingest_timings`), which come back empty. Step 2's per-hypertable query shows how much that saves. **Don't use `pg_restore -t stop_arrival_facts`.** Hypertable rows live in chunk tables under `_timescaledb_internal` (`_hyper_<n>_<m>_chunk`, and compressed ones in `compress_hyper_<n>_<m>_chunk`), not in the parent table, and `-t` also skips views, functions and indexes. In a scratch test it restored `stop_arrival_facts` with 0 rows and no error, and the export then failed on the missing `arrival_delays` and `gtfs_time`. The filter below reads the chunk-to-hypertable map from the dump's own catalog, so the names always match the dump. Each `pg_restore` read streams the dump through the container and writes nothing to disk:
+
+```sh
+mkdir -p ~/grt-restore-eval && cd ~/Desktop/coding/grt
+D exec -T timescale pg_restore --list < "$DUMP" > ~/grt-restore-eval/full.list
+D exec -T timescale pg_restore -a -n _timescaledb_catalog -t hypertable -t chunk -f - < "$DUMP" > ~/grt-restore-eval/catalog.sql
+uv run python - ~/grt-restore-eval/catalog.sql ~/grt-restore-eval/full.list > ~/grt-restore-eval/eval.list <<'PY'
+import re, sys
+cat, lst = (open(p).read() for p in sys.argv[1:3])
+t = {}
+for m in re.finditer(r"^COPY _timescaledb_catalog\.(\w+) \((.*?)\) FROM stdin;\n(.*?)^\\\.$", cat, re.M | re.S):
+    cols = [c.strip() for c in m[2].split(",")]
+    t[m[1]] = [dict(zip(cols, row.split("\t"))) for row in m[3].splitlines()]
+ht = {h["id"]: h for h in t["hypertable"]}
+keep = {i for i, h in ht.items() if (h["schema_name"], h["table_name"]) == ("public", "stop_arrival_facts")}
+assert len(keep) == 1, "stop_arrival_facts hypertable not found in the dump"
+keep |= {ht[i]["compressed_hypertable_id"] for i in keep} - {"\\N"}
+chunks = {c["table_name"] for c in t["chunk"] if c["hypertable_id"] in keep}
+n = 0
+for line in lst.splitlines():
+    m = re.search(r" TABLE DATA _timescaledb_internal (\S+) ", line)
+    if m and m[1] not in chunks:
+        line, n = ";" + line, n + 1
+    print(line)
+print(f"kept {len(chunks)} stop_arrival_facts chunks, skipped {n} other chunk data entries", file=sys.stderr)
+PY
+D exec -T timescale sh -c 'cat > /tmp/grt-eval.list' < ~/grt-restore-eval/eval.list
+```
+
+The script must print `kept N ... skipped M ...` with both numbers above 0. Then restore as in step 3, except that `pg_restore` gets `-L`:
+
+```sh
+D exec -T timescale psql -U grt -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS grt_restore WITH (FORCE);" -c "CREATE DATABASE grt_restore;"
+D exec -T timescale psql -U grt -d grt_restore -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS timescaledb;" -c "SELECT timescaledb_pre_restore();"
+D exec -T timescale pg_restore -U grt -d grt_restore --no-owner -L /tmp/grt-eval.list < "$DUMP"
+D exec -T timescale psql -U grt -d grt_restore -v ON_ERROR_STOP=1 -c "SELECT timescaledb_post_restore();" -c "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs WHERE job_id >= 1000;"
+D exec -T timescale rm -f /tmp/grt-eval.list
+D exec -T timescale psql -U grt -d grt_restore -c "SELECT current_database(), min(service_date), max(service_date), count(*) FROM arrival_delays;" -c "SELECT count(*) > 0 AS facts_restored FROM stop_arrival_facts;"
+```
+
+Same check as step 3, plus `facts_restored` must be `t`. Then continue with step 4 unchanged. TimescaleDB caveats, stated plainly:
+
+- **Verified on a scratch cluster only**, not on the real dump. The scratch cluster ran TimescaleDB 2.17.2 (the prod image's version) and 2.19.3, on PostgreSQL 17 rather than prod's 16. It used the repo's migrations, synthetic data with compressed and uncompressed chunks, and a dump piped through like `ops/backup.sh`'s. Both export queries returned byte-identical CSVs from the low-disk copy and a full restore, and `pg_restore` reported no errors.
+- In this `grt_restore`, `vehicle_positions`, `trip_updates` and `ingest_timings` are empty, even though the catalog still lists their chunks (some marked compressed). That is fine for `grt-export-eval`, but don't use this copy for `grt-latency`, Grafana checks or disaster recovery.
+- `ops/backup.sh` writes the dump through a pipe, so the dump has no data offsets and `pg_restore` reads it strictly in order. Keep `eval.list`'s line order: the filter only comments lines out with `;`.
+- If `pg_restore` prints errors, stop. Drop `grt_restore` (step 7) and don't export from a partial copy.
 
 **4. Export the two CSVs from `grt_restore`.** This runs `psql` inside the container in read-only UTC sessions. It reaches the `grt-prod` project only because step 1 exported `COMPOSE_PROJECT_NAME=grt-prod` (check with `echo $COMPOSE_PROJECT_NAME`). It refuses `grt`, `$POSTGRES_DB` and `$GRT_DB`, any session that isn't read-only, UTC and `grt_restore`, and any existing output file:
 
@@ -795,6 +843,7 @@ caffeinate -i uv run grt-eval --labels data/eval/labels.csv --grt data/eval/grt.
 ```sh
 D exec -T timescale psql -U grt -d postgres -c "DROP DATABASE grt_restore WITH (FORCE);"
 df -h ~                                       # real Mac free space is back (may take a minute)
+rm -f ~/grt-restore-eval/*.list ~/grt-restore-eval/catalog.sql   # only if you used step 3-low
 cd ~/grt-deploy && ops/box-status.sh          # heartbeat fresh, everything still up
 ```
 
