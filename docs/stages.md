@@ -693,6 +693,13 @@ Train a small gradient-boosted tree and compare its MAE with GRT and the histori
 - Merge evaluations: both branches passed every gate and merged `--no-ff`. Scope: `git diff --stat` showed only the owned paths. Verification: offline `pytest` and `ruff`. Conflicts: `git merge-tree`. Clean state: no debug artifacts, no temp files. After both merges the stage branch has 386 passed, 30 skipped (DB tests, offline), and ruff is clean. No live DB, Redis, container or real data was touched.
 - **Still for Aaron:** run the Wed 23 Dec runbook, then the Thu 24 Dec checklist.
 
+**Fri 25 Dec follow-up (`stage/5c-gbt`, docs only).** Aaron's first try of the runbook on the Mac stopped before the restore, so there are still no real-data results and the card stays `TBD`. Three snags, now fixed in the [Wed 23 Dec runbook](#wed-23-dec-runbook) and the [Thu 24 Dec checklist](#thu-24-dec-wrap-up-checklist):
+
+- LightGBM on Apple Silicon needs `brew install libomp` (free) before `uv run pytest` or `grt-eval`. This is in step 0.
+- The `D()` helper had no `-p grt-prod`, but the live Mac stack is Compose project `grt-prod`. Both helpers now pass it, and step 1 exports `COMPOSE_PROJECT_NAME=grt-prod` so that `grt-export-eval --docker-compose`, which runs `docker compose` itself, reaches the same project.
+- Step 2's `df` inside the container showed Docker Desktop's virtual disk (~275 GB free), while the Mac itself had ~20 GB free and a full restore needs ~57 GB (Aaron's readings on 24 Dec). Step 2 now decides by `df -h ~` and lists the safe cleanup commands. The new step 3-low restores the full schema but loads row data only for the chunks of `stop_arrival_facts`, plus the plain tables. That is everything `grt-export-eval` reads. It was verified on a scratch TimescaleDB 2.17.2/2.19.3 cluster with synthetic data (byte-identical export CSVs to a full restore); the caveats are listed in step 3-low. `pg_restore -t stop_arrival_facts` is a trap: it restores 0 rows without an error.
+- GitHub Actions didn't start on PR #36 or PR #37 because the private repo's free minutes for December are used up (they reset 1 Jan 2027). Local results stand in until then and don't replace the CI merge gate.
+- **Still for Aaron:** run step 2 again on the Mac to get `eval_only_restore`, then step 3-low if it fits with 10 GB to spare.
 
 ### Wed 23 Dec runbook
 
@@ -913,6 +920,8 @@ ops/smoke.sh "$(cat ~/grt-deploy-state/tunnel-url.txt)" --test-alert   # a [TEST
 gh pr checks 36                                 # every check passes
 gh pr merge 36 --merge                          # merge commit, so stage/5c-gbt lands --no-ff
 ```
+
+If the checks never started because the private repo's free GitHub Actions minutes ran out (December 2026; they reset on 1 Jan 2027), don't buy minutes or add a credit card. Re-run the checks after the reset (`gh run rerun <run-id>` from `gh run list --branch stage/5c-gbt`), and merge once they are green. Until then, local `uv run pytest -q && uv run ruff check .` results are the only evidence, and they don't count as the merge gate.
 
 `~/grt-deploy` doesn't need a pull or a restart for this merge. Stage 5c only adds offline model and eval code.
 
