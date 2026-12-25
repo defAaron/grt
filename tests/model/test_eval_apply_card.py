@@ -315,6 +315,5 @@ def test_cli_out_writes_elsewhere_and_respects_force(card_copy, tmp_path, report
 
 
 def test_the_repo_card_is_never_written(card_text, report_md, tmp_path):
-    """Everything above ran against copies; the checked-in card is still the TBD template."""
+    """Everything above ran against copies, so the checked-in card is unchanged."""
     assert CARD.read_text() == card_text
-    assert "TBD" in "\n".join(_block(card_text, "Slices"))
