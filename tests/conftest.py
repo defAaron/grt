@@ -116,6 +116,12 @@ def pg(pg_server):
     conn = psycopg.connect(f"{pg_server} dbname={name}", autocommit=True)
     for migration in sorted((ROOT / "db/migrations").glob("*.sql")):
         conn.execute(migration.read_text())
+    # 0004 adds compression policies. Their background jobs can start in this fresh database and
+    # deadlock with a test's TRUNCATE on dimension_slice, so tests never run them.
+    conn.execute(
+        "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs"
+        " WHERE job_id >= 1000"
+    )
     try:
         yield conn
     finally:

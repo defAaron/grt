@@ -653,6 +653,280 @@ Train a small gradient-boosted tree and compare its MAE with GRT and the histori
 }
 ```
 
+**Fri 18 Dec progress (`stage/5c-gbt`).** The harness and core features are built. Nothing has been scored and no tree has been trained, so there are no figures yet.
+
+- `feat/s5c-0-contracts` (added before fan-out, as [branching.md](branching.md) requires): `model/contracts.py` freezes `LEAD_TIME_S = 600` and `GRT_MAX_STALENESS_S = 300`. It fixes `cutoff = scheduled_at − lead` and the availability rule: realized arrivals at `observed_at`, GRT predictions at `header_timestamp`. A `CutoffView` hands out only rows available by the cutoff. The `Predictor` protocol's `predict` sees the schedule and the view, never the label. See [contracts.md](contracts.md#stage-5c-model-evaluation).
+- `feat/s5c-1-walkforward-eval`: `model/eval/` holds the frozen split (`frozen_split.json`, test dates 3–22 Dec, one-day folds, at least 5 train days, period slices for fall term, exams, holiday and winter term). It scores the baseline, GRT, a schedule reference, and any `--predictor module:factory` on one matched set of `stopped_at` arrivals, with coverage, dates, MAE, median AE, late/early at 3 and 5 min, and ION 301 at UW Station and UW route slices. It reads CSV exports only. The export SQL in `model/eval/io.py` is for a restored backup, never the live DB. Run it with `uv run python -m model.eval --labels L.csv --grt G.csv --out report.json`.
+- `feat/s5c-5-core-features`: `model/features/core.py` builds one row per visit (route, stop, stop sequence, local time of day, day of week, weekend flag, recent trip delay with its age and stops since). Hypothesis property tests show that rows don't change when post-cutoff data is added, removed or perturbed.
+- Merge evaluations: all three branches passed scope (`git diff --stat`), offline `pytest`, conflict and clean-state gates before merging with `--no-ff`. CI runs on the stage PR.
+- **Before Wed 23 Dec:** produce the two CSV exports from a restored backup and confirm the frozen split dates and lead time. The tree on `spike/s5c-4-gbt-train` plugs in via `--predictor`, and its `fit()` must reset state, because the harness refits the same instance every fold.
+
+**Sat 19 Dec progress (`stage/5c-gbt`).** The harness, export and feature table are now turnkey for the restored-backup CSVs. Still nothing scored, no tree trained, no figures. Frozen split dates, lead (600 s) and staleness (300 s) unchanged.
+
+- `feat/s5c-0b-row-columns` (contracts first): `CORE_ROW_COLUMNS` in `model/contracts.py` is the one feature-row column order (`stop_sequence` once, at its key position). `core.py` no longer dedupes locally; row order is unchanged.
+- `feat/s5c-7-backup-export`: the export SQL now lives only in `model/eval/export.py` (`grt-export-eval`). It refuses a DSN without a dbname, the live names (`grt`, `$POSTGRES_DB`, `$GRT_DB`), a live `current_database()`, and any run without `--i-know-this-is-a-backup`. It reads in one read-only, repeatable-read UTC transaction and never overwrites a CSV. `--print-sql` prints the `PGTZ=UTC psql \copy` one-liners without connecting. Checked against `db/migrations/*.sql`: no mismatch (tables, view columns, `stop_arrival_facts.delay_seconds`, `gtfs_time(date, integer)`, join keys, output order). `tests/model/test_eval_export.py` re-checks this offline with a small migration parser, so schema drift fails CI. A `needs_db` round-trip runs only on CI's disposable database.
+- `feat/s5c-8-features-cli`: `grt-features --labels labels.csv --out features.csv` (also `python -m model.features.core`) writes the core table with the `CORE_ROW_COLUMNS` header, at the spec's lead time, atomically, and never overwrites without `--force`.
+- `feat/s5c-9-turnkey`: `frozen_split.json` is now package data (it was missing from the wheel) and `grt-eval`, `grt-features` and `grt-export-eval` are console scripts. `tests/model/test_pipeline_e2e.py` runs synthetic labels.csv + grt.csv through the feature CLI and the eval CLI. It checks row counts, column alignment, that rows don't change when post-cutoff labels are removed, that post-cutoff GRT rows change nothing, and that the report is strict JSON.
+- Merge evaluations: all four passed scope, offline `pytest`, conflict and clean-state gates and merged `--no-ff`. Small out-of-scope edits: a one-line `docs/contracts.md` update (s5c-0b) and two help-text pointers to the export (s5c-9).
+- `fix/s5c-10-test-db-jobs`: CI's property step failed twice with a TimescaleDB `DeadlockDetected` on `dimension_slice` in `test_processor_delay_identity` (an untouched processor test). This most likely came from the 0004 compression-policy jobs running in the fresh test database during the test's `TRUNCATE`. The `pg` fixture now unschedules those jobs after migrating (tests only; production migrations unchanged). CI was green afterwards.
+- **Run order once a dump is restored into `grt_restore`** (docs/deploy.md §8; no need to stop the stack or switch `GRT_DB`): `uv run grt-export-eval --dsn "host=127.0.0.1 port=5432 user=grt dbname=grt_restore" --out-dir data/eval --i-know-this-is-a-backup`, then `uv run grt-features --labels data/eval/labels.csv --out data/eval/features.csv`, then `uv run grt-eval --labels data/eval/labels.csv --grt data/eval/grt.csv --out data/eval/report.json`. Unset `GRT_DB` for the export if it is set to `grt_restore`.
+
+**Sun 20 Dec progress (`stage/5c-gbt`).** The tree is now a plug-in predictor and the report renders as markdown. Still no training on real data, no benchmark, no figures. Frozen split, lead (600 s) and staleness (300 s) unchanged.
+
+- `feat/s5c-11-gbt-predictor`: `model/gbt/` holds `GbtPredictor` (`name = "gbt"`), loaded with `grt-eval --predictor model.gbt:make_predictor`. Every row, at fit and predict time, comes from `build_feature_row` through the visit's own `CutoffView`; the inputs are exactly `CORE_FEATURE_COLUMNS`. `fit()` resets state, fits the route/stop codes and the LightGBM booster on the fold's train rows only, and turns unseen routes or stops into missing values (a finite prediction, never an error). Defaults are untuned and set for small folds: `regression_l1` (MAE is the headline), 200 rounds, learning rate 0.05, 15 leaves, `min_data_in_leaf = max(1, min(20, n // 10))`, one thread, `deterministic=True`, fixed seeds. LightGBM and NumPy are in a new `ml` dependency group that `dev` includes, so `uv sync` and CI install them and the `--no-dev` ingest image does not (checked with `uv export --no-dev`). `tests/model/test_gbt_predictor.py` covers grt-eval end to end (baseline, grt, gbt and schedule on one matched set per slice), zero leakage when post-cutoff observations are added, removed or perturbed (at predict and at fit time), unseen categories, determinism and refit state reset.
+- `feat/s5c-12-markdown-report`: `model/eval/markdown.py` renders a report as GitHub markdown (setup, totals, the priority slice first, then every slice and the folds). It only formats fields already in the report. `grt-eval --markdown report.md` writes it next to the JSON; `python -m model.eval.markdown report.json --out report.md` re-renders a saved report. `docs/model-card-5c.md` is the preliminary card template: every data, result and promotion cell is `TBD` until the Wed 23 Dec run.
+- Merge evaluations: both branches passed the scope, offline `pytest`, conflict and clean-state gates and merged `--no-ff`. On the stage branch: 259 passed, 30 skipped (DB tests, offline), ruff clean.
+- **Wed 23 Dec:** add `--predictor model.gbt:make_predictor --markdown data/eval/report.md` to the `grt-eval` command above. Any change to the tree's defaults must be chosen without looking at the test folds.
+
+**Mon 21 Dec progress (`stage/5c-gbt`).** The Wed 23 Dec run and the Thu 24 Dec card are now turnkey on the Mac. Still no training on real data, no benchmark and no figures. The frozen split, lead (600 s) and staleness (300 s) are unchanged.
+
+- `feat/s5c-13-compose-export`: `grt-export-eval --docker-compose FILE --dbname grt_restore` exports from inside the running `timescale` container with `docker compose exec -T ... psql`, streaming `COPY ... TO STDOUT`. TimescaleDB has no host port on the Mac, so the 19 Dec `--dsn "host=127.0.0.1 ..."` command doesn't work there. Before any subprocess runs, it refuses the live names (`grt`, `$POSTGRES_DB`, `$GRT_DB`), a missing confirmation flag, a missing compose file and existing outputs. A check session must then report `current_database() = grt_restore`, `transaction_read_only = on` (set through `PGOPTIONS`) and `TimeZone = UTC`, or nothing is written. Each file goes to `.partial`, has its header checked, then is linked into place; nothing is overwritten. `--print-sql --docker-compose` prints a `set -o noclobber` shell fallback. The `--dsn` path and its guards are unchanged. All tests use a fake `docker` binary.
+- `feat/s5c-14-preflight`: `grt-eval --preflight --labels … --grt …` is a read-only check against the frozen split. It reports label and GRT row counts and date ranges, the number of `STOPPED_AT` rows, and the GRT rows whose key matches a test arrival. It also gives one line per frozen test date (3–22 Dec: eligible rows, train days, OK or the skip reason), the ION 301 at UW Station counts, and eligible rows per slice, with `WARNING:` lines for empty folds and slices. Exit 0 means READY. Exit 1 means NOT READY: no scoreable fold, no `STOPPED_AT` rows, or a holiday-only test set (the last added during the merge gate, because `grt-eval` refuses that case). Exit 2 means bad input or a refused flag combination; it never trains or writes, and the tests show it.
+- `docs/s5c-15-card-tables`: [model-card-5c.md](model-card-5c.md) now has three marked blocks (Setup and totals, Slices, Folds) in exactly the shape `grt-eval --markdown` writes: the same headings, `SLICE_HEADERS`, slice order with the priority slice first, and rows `baseline`/`grt`/`gbt`/`schedule`. On Thu 24 Dec each block is replaced wholesale from `data/eval/report.md`. Every data, result and promotion cell is still `TBD`. `tests/model/test_model_card.py` fails if the generator's layout changes without a card update.
+- `docs/s5c-16-wed-runbook`: the [Wed 23 Dec runbook](#wed-23-dec-runbook) below; [deploy.md §8](deploy.md#8-backups-and-restore) now links to it and is marked disaster-recovery only. The §8 helper is now a shell function, because zsh doesn't word-split `$D`.
+- Merge evaluations: all four branches passed every gate and merged `--no-ff`. Scope: `git diff --stat` showed only the owned paths. Verification: offline `pytest` and `ruff`. Conflicts: `git merge-tree`. Clean state: no debug artifacts. On the stage branch after all merges: 325 passed, 30 skipped (DB tests, offline), ruff clean. The runbook commands (export → preflight → features → `grt-eval --predictor model.gbt:make_predictor --markdown`) were also run end to end on synthetic CSVs with a fake `docker`, along with the overwrite and `GRT_DB` refusals. No live DB, Redis or real data was touched.
+
+**Thu 24 Dec progress (`stage/5c-gbt`).** Aaron's Mac was offline this morning, so the [Wed 23 Dec runbook](#wed-23-dec-runbook) hasn't run yet. There is still no training on real data, no benchmark and no figures, and every result cell in [model-card-5c.md](model-card-5c.md) is still `TBD`. The frozen split, lead (600 s) and staleness (300 s) are unchanged.
+
+- `feat/s5c-17-apply-card`: `python -m model.eval.markdown data/eval/report.md --apply-card docs/model-card-5c.md` replaces the card's Setup and totals, Slices and Folds blocks between their `BEGIN`/`END` markers with the matching sections of the report, unchanged, and keeps everything outside them byte for byte. It refuses without writing on a missing, repeated, out-of-order, overlapping, indented or malformed marker, a missing or repeated report section, a marker inside the report, or a JSON report. It writes atomically (temporary file, then rename, mode kept), and a second run with the same report is a no-op. `--out` writes the result elsewhere and needs `--force` to overwrite. `tests/model/test_eval_apply_card.py` covers all of this on copies in `tmp_path`. `tests/model/test_model_card.py` now accepts a fully filled card (no `TBD` in any block, promotion decision recorded, generator layout unchanged) as well as the all-`TBD` template, and fails on a half-filled one. That keeps CI green once the real report is applied. Every card test also runs on an in-memory copy filled by the helper from the synthetic report.
+- `docs/s5c-18-thu-wrapup`: the [Thu 24 Dec wrap-up checklist](#thu-24-dec-wrap-up-checklist) below the Wed runbook covers applying the report, the promotion decision, `grt-latency`, Prometheus/Grafana, recorder coverage, static refresh and the expiry alert for the 25 Apr 2027 bus zip, the README and resume metrics, merging PR #36, and what keeps running after today. The card's Results and Reproduction sections point to the helper and the checklist. These are prose-only changes outside the markers.
+- Merge evaluations: both branches passed every gate and merged `--no-ff`. Scope: `git diff --stat` showed only the owned paths. Verification: offline `pytest` and `ruff`. Conflicts: `git merge-tree`. Clean state: no debug artifacts, no temp files. After both merges the stage branch has 386 passed, 30 skipped (DB tests, offline), and ruff is clean. No live DB, Redis, container or real data was touched.
+- **Still for Aaron:** run the Wed 23 Dec runbook, then the Thu 24 Dec checklist.
+
+**Fri 25 Dec follow-up (`stage/5c-gbt`, docs only).** Aaron's first try of the runbook on the Mac stopped before the restore, so there are still no real-data results and the card stays `TBD`. Three snags, now fixed in the [Wed 23 Dec runbook](#wed-23-dec-runbook) and the [Thu 24 Dec checklist](#thu-24-dec-wrap-up-checklist):
+
+- LightGBM on Apple Silicon needs `brew install libomp` (free) before `uv run pytest` or `grt-eval`. This is in step 0.
+- The `D()` helper had no `-p grt-prod`, but the live Mac stack is Compose project `grt-prod`. Both helpers now pass it, and step 1 exports `COMPOSE_PROJECT_NAME=grt-prod` so that `grt-export-eval --docker-compose`, which runs `docker compose` itself, reaches the same project.
+- Step 2's `df` inside the container showed Docker Desktop's virtual disk (~275 GB free), while the Mac itself had ~20 GB free and a full restore needs ~57 GB (Aaron's readings on 24 Dec). Step 2 now decides by `df -h ~` and lists the safe cleanup commands. The new step 3-low restores the full schema but loads row data only for the chunks of `stop_arrival_facts`, plus the plain tables. That is everything `grt-export-eval` reads. It was verified on a scratch TimescaleDB 2.17.2/2.19.3 cluster with synthetic data (byte-identical export CSVs to a full restore); the caveats are listed in step 3-low. `pg_restore -t stop_arrival_facts` is a trap: it restores 0 rows without an error.
+- GitHub Actions didn't start on PR #36 or PR #37 because the private repo's free minutes for December are used up (they reset 1 Jan 2027). Local results stand in until then and don't replace the CI merge gate.
+- **Still for Aaron:** run step 2 again on the Mac to get `eval_only_restore`, then step 3-low if it fits with 10 GB to spare.
+
+### Wed 23 Dec runbook
+
+Copy-paste steps for the Wed 23 Dec real-data run on Aaron's Mac. They work in zsh (the macOS default) and bash. **The live stack stays up the whole time.** Don't run the `stop` line or `ops/box-up.sh` from [deploy.md §8](deploy.md#8-backups-and-restore) (that's disaster recovery), and don't set `GRT_DB=grt_restore` in `.env`. TimescaleDB has no host port on the Mac, so every database step runs inside the running `timescale` container through `docker compose exec`. Everything below reads or writes only `grt_restore`, never the live `grt`.
+
+**0. Before you start.** The recorder heartbeat is fresh, the Mac is on AC power, and the checkout is current. The first line lets interactive zsh accept the trailing `# ...` comments below (it is off by default; bash ignores the line). **macOS prerequisite (once, free):** LightGBM needs the OpenMP runtime. Without it every model test and `grt-eval --predictor model.gbt:...` fails with an `OSError` about `libomp.dylib`, so run `brew install libomp` before `uv run pytest`:
+
+```sh
+setopt interactivecomments 2>/dev/null
+brew list libomp >/dev/null 2>&1 || brew install libomp   # macOS only; Homebrew, free
+cd ~/grt-deploy && ops/box-status.sh          # heartbeat < 2 min, containers up
+cd ~/Desktop/coding/grt                       # your working checkout, not ~/grt-deploy
+git fetch && git checkout stage/5c-gbt && git pull --ff-only
+uv sync --locked
+uv run pytest -q && uv run ruff check .       # offline; must pass before you go on
+echo "GRT_DB=${GRT_DB:-unset}"                # if it says grt_restore: unset GRT_DB
+```
+
+**1. Helper and dump.** Use a shell function, not `D="docker compose ..."`, because zsh doesn't split `$D` into words. The live Mac stack runs as Compose project **`grt-prod`** (`ops/box-lib.sh` exports it), so the helper passes `-p grt-prod`. Without it, Compose takes the project name from the deploy checkout's compose file and `.env`, and that can be a different project (an older `name: grt` is the Mac's dev stack), so `exec` either fails or reaches the wrong database. `export COMPOSE_PROJECT_NAME=grt-prod` does the same for `grt-export-eval --docker-compose` and its `--print-sql` lines, which call `docker compose` themselves. If you open a new terminal, re-run the first two lines. The dump must be newer than 23 Dec 04:30 Toronto (`09:30Z` in the file name), so the 22 Dec service day is complete. If it's older (the Mac slept), take a fresh one with the normal backup script, which only runs `pg_dump`:
+
+```sh
+export COMPOSE_PROJECT_NAME=grt-prod
+D() { docker compose -p grt-prod -f ~/grt-deploy/docker-compose.prod.yml "$@"; }
+D ps timescale                                # must list grt-prod-timescale-1, running (healthy); else stop
+DUMP=$(ls -t ~/grt-backups/db/grt-*.dump | head -1); echo "$DUMP"
+# only if that stamp is before 20261223T0930Z:
+(cd ~/grt-deploy && ops/backup.sh) && DUMP=$(ls -t ~/grt-backups/db/grt-*.dump | head -1); echo "$DUMP"
+```
+
+**2. Disk check (real Mac free space).** On macOS, Docker Desktop keeps every container's data in one sparse virtual disk file on the Mac's own disk. `df` *inside* a container reports that virtual disk's size limit (for example ~275 GB free), **not** what the Mac actually has left. `df -h ~` on the host is the limit that counts. If the Mac fills up during a restore, the live database's writes fail too, because it sits on the same virtual disk. The two size queries are read-only on the live `grt`:
+
+```sh
+df -h ~                                       # REAL free space on the Mac (Avail): this decides
+D exec -T timescale df -h /var/lib/postgresql/data   # Docker's virtual disk limit only, not host space
+D exec -T timescale psql -U grt -d grt -Atc "SELECT hypertable_name, pg_size_pretty(hypertable_size(format('%I.%I', hypertable_schema, hypertable_name)::regclass)) FROM timescaledb_information.hypertables ORDER BY 1"
+D exec -T timescale psql -U grt -d grt -Atc "SELECT 'full_restore ' || pg_size_pretty(pg_database_size('grt')), 'eval_only_restore ' || pg_size_pretty(hypertable_size('stop_arrival_facts') + (SELECT sum(pg_total_relation_size(c.oid)) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r')::bigint)"
+```
+
+Pick by `df -h ~`'s Avail, keeping at least 10 GB spare for the live stack, which keeps writing:
+
+- Avail ≥ `full_restore` + 10 GB: full restore, step 3.
+- Otherwise, Avail ≥ `eval_only_restore` + 10 GB: the low-disk restore, step 3-low below.
+- Otherwise: free space safely (below), then check again. If it still doesn't fit, **stop before any restore**. The card stays `TBD`, and the reason goes in the progress note.
+
+Freeing space without touching the live stack. Build cache and dangling images are safe to remove. The next `ops/box-up.sh` just rebuilds more slowly:
+
+```sh
+docker system df                              # "Build Cache" and "Images" show what is reclaimable
+docker builder prune -f                       # build cache only; running containers and volumes untouched
+docker image prune -f                         # dangling (untagged) images only
+df -h ~                                       # Docker Desktop may take a minute to hand space back
+```
+
+Never run `docker system prune --volumes`, `docker volume prune` or `docker compose down -v`. They can delete the live `grt-prod_timescale-data` volume or the dev `grt_*` volumes. Never delete `~/grt-archive`.
+
+**3. Restore into `grt_restore` (no service stops).** `timescaledb_pre_restore()`/`post_restore()` affect only the database they run in. The last command unschedules `grt_restore`'s own compression jobs, so the copy stays static and doesn't take CPU from the live stack:
+
+```sh
+D exec -T timescale psql -U grt -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS grt_restore WITH (FORCE);" -c "CREATE DATABASE grt_restore;"
+D exec -T timescale psql -U grt -d grt_restore -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS timescaledb;" -c "SELECT timescaledb_pre_restore();"
+D exec -T timescale pg_restore -U grt -d grt_restore --no-owner < "$DUMP"
+D exec -T timescale psql -U grt -d grt_restore -v ON_ERROR_STOP=1 -c "SELECT timescaledb_post_restore();" -c "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs WHERE job_id >= 1000;"
+D exec -T timescale psql -U grt -d grt_restore -c "SELECT current_database(), min(service_date), max(service_date), count(*) FROM arrival_delays;"
+```
+
+The last line must say `grt_restore`, with a max service date of at least 2026-12-22. Write down nothing from it except "restore OK". The figures come only from the report.
+
+**Watch the disk during any restore (3 or 3-low).** In a second terminal, run step 1's first two lines, then `while sleep 30; do df -h ~ | tail -1; done`. If Avail falls under 5 GB, abort from that terminal with step 7's `DROP DATABASE grt_restore WITH (FORCE)` line. `FORCE` ends the `pg_restore` session, and dropping the database frees its space.
+
+**3-low. Low-disk restore: only what `grt-export-eval` reads.** The export SQL (`model/eval/export.py`) reads only the view `arrival_delays` (over `realized_arrivals`, `stop_times`, `trips` and `stops`), the tables `realized_arrivals` and `stop_times`, the hypertable `stop_arrival_facts`, and the function `gtfs_time()`. This variant restores the **whole schema**: every table, view, function, index, foreign key and the TimescaleDB catalog. It loads row data for everything except the chunks of the other hypertables (`vehicle_positions`, `trip_updates` and `ingest_timings`), which come back empty. Step 2's per-hypertable query shows how much that saves. **Don't use `pg_restore -t stop_arrival_facts`.** Hypertable rows live in chunk tables under `_timescaledb_internal` (`_hyper_<n>_<m>_chunk`, and compressed ones in `compress_hyper_<n>_<m>_chunk`), not in the parent table, and `-t` also skips views, functions and indexes. In a scratch test it restored `stop_arrival_facts` with 0 rows and no error, and the export then failed on the missing `arrival_delays` and `gtfs_time`. The filter below reads the chunk-to-hypertable map from the dump's own catalog, so the names always match the dump. Each `pg_restore` read streams the dump through the container and writes nothing to disk:
+
+```sh
+mkdir -p ~/grt-restore-eval && cd ~/Desktop/coding/grt
+D exec -T timescale pg_restore --list < "$DUMP" > ~/grt-restore-eval/full.list
+D exec -T timescale pg_restore -a -n _timescaledb_catalog -t hypertable -t chunk -f - < "$DUMP" > ~/grt-restore-eval/catalog.sql
+uv run python - ~/grt-restore-eval/catalog.sql ~/grt-restore-eval/full.list > ~/grt-restore-eval/eval.list <<'PY'
+import re, sys
+cat, lst = (open(p).read() for p in sys.argv[1:3])
+t = {}
+for m in re.finditer(r"^COPY _timescaledb_catalog\.(\w+) \((.*?)\) FROM stdin;\n(.*?)^\\\.$", cat, re.M | re.S):
+    cols = [c.strip() for c in m[2].split(",")]
+    t[m[1]] = [dict(zip(cols, row.split("\t"))) for row in m[3].splitlines()]
+ht = {h["id"]: h for h in t["hypertable"]}
+keep = {i for i, h in ht.items() if (h["schema_name"], h["table_name"]) == ("public", "stop_arrival_facts")}
+assert len(keep) == 1, "stop_arrival_facts hypertable not found in the dump"
+keep |= {ht[i]["compressed_hypertable_id"] for i in keep} - {"\\N"}
+chunks = {c["table_name"] for c in t["chunk"] if c["hypertable_id"] in keep}
+n = 0
+for line in lst.splitlines():
+    m = re.search(r" TABLE DATA _timescaledb_internal (\S+) ", line)
+    if m and m[1] not in chunks:
+        line, n = ";" + line, n + 1
+    print(line)
+print(f"kept {len(chunks)} stop_arrival_facts chunks, skipped {n} other chunk data entries", file=sys.stderr)
+PY
+D exec -T timescale sh -c 'cat > /tmp/grt-eval.list' < ~/grt-restore-eval/eval.list
+```
+
+The script must print `kept N ... skipped M ...` with both numbers above 0. Then restore as in step 3, except that `pg_restore` gets `-L`:
+
+```sh
+D exec -T timescale psql -U grt -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS grt_restore WITH (FORCE);" -c "CREATE DATABASE grt_restore;"
+D exec -T timescale psql -U grt -d grt_restore -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS timescaledb;" -c "SELECT timescaledb_pre_restore();"
+D exec -T timescale pg_restore -U grt -d grt_restore --no-owner -L /tmp/grt-eval.list < "$DUMP"
+D exec -T timescale psql -U grt -d grt_restore -v ON_ERROR_STOP=1 -c "SELECT timescaledb_post_restore();" -c "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs WHERE job_id >= 1000;"
+D exec -T timescale rm -f /tmp/grt-eval.list
+D exec -T timescale psql -U grt -d grt_restore -c "SELECT current_database(), min(service_date), max(service_date), count(*) FROM arrival_delays;" -c "SELECT count(*) > 0 AS facts_restored FROM stop_arrival_facts;"
+```
+
+Same check as step 3, plus `facts_restored` must be `t`. Then continue with step 4 unchanged. TimescaleDB caveats, stated plainly:
+
+- **Verified on a scratch cluster only**, not on the real dump. The scratch cluster ran TimescaleDB 2.17.2 (the prod image's version) and 2.19.3, on PostgreSQL 17 rather than prod's 16. It used the repo's migrations, synthetic data with compressed and uncompressed chunks, and a dump piped through like `ops/backup.sh`'s. Both export queries returned byte-identical CSVs from the low-disk copy and a full restore, and `pg_restore` reported no errors.
+- In this `grt_restore`, `vehicle_positions`, `trip_updates` and `ingest_timings` are empty, even though the catalog still lists their chunks (some marked compressed). That is fine for `grt-export-eval`, but don't use this copy for `grt-latency`, Grafana checks or disaster recovery.
+- `ops/backup.sh` writes the dump through a pipe, so the dump has no data offsets and `pg_restore` reads it strictly in order. Keep `eval.list`'s line order: the filter only comments lines out with `;`.
+- If `pg_restore` prints errors, stop. Drop `grt_restore` (step 7) and don't export from a partial copy.
+
+**4. Export the two CSVs from `grt_restore`.** This runs `psql` inside the container in read-only UTC sessions. It reaches the `grt-prod` project only because step 1 exported `COMPOSE_PROJECT_NAME=grt-prod` (check with `echo $COMPOSE_PROJECT_NAME`). It refuses `grt`, `$POSTGRES_DB` and `$GRT_DB`, any session that isn't read-only, UTC and `grt_restore`, and any existing output file:
+
+```sh
+uv run grt-export-eval --docker-compose ~/grt-deploy/docker-compose.prod.yml --dbname grt_restore \
+    --out-dir data/eval --i-know-this-is-a-backup
+```
+
+If `data/eval/labels.csv` already exists from an earlier try, use a new `--out-dir` (for example `data/eval-1223`) and the same directory below. Never delete or overwrite an export. Fallback if the command fails for a reason other than a refusal: `uv run grt-export-eval --print-sql --docker-compose ~/grt-deploy/docker-compose.prod.yml --dbname grt_restore --out-dir data/eval` prints `set -o noclobber` plus one `docker compose exec ... psql -c 'COPY ... TO STDOUT ...' > file` line per CSV. Run them from this checkout. Unlike the CLI, these lines don't clean up after a failure: if one fails, move the half-written file aside (don't overwrite it) or use a new `--out-dir`.
+
+**5. Preflight (read-only, seconds).** It checks the CSVs against the frozen split. It trains nothing and writes nothing:
+
+```sh
+uv run grt-eval --preflight --labels data/eval/labels.csv --grt data/eval/grt.csv
+echo "preflight exit $?"                      # 0 READY, 1 NOT READY, 2 input error
+```
+
+Exit 0 (`READY`) means continue, and any `WARNING:` lines go into the 23 Dec note. Exit 1 means stop: don't change the frozen split, dates, lead or staleness to make it pass. Write down the reason and keep the card `TBD`. Exit 2 means the CSVs are malformed: re-export to a new directory.
+
+**6. Features and the benchmark.** `caffeinate -i` keeps the Mac awake while it runs:
+
+```sh
+uv run grt-features --labels data/eval/labels.csv --out data/eval/features.csv
+caffeinate -i uv run grt-eval --labels data/eval/labels.csv --grt data/eval/grt.csv \
+    --predictor model.gbt:make_predictor \
+    --out data/eval/report.json --markdown data/eval/report.md > /dev/null
+```
+
+`data/` is gitignored; never commit the CSVs or the report. On Thu 24 Dec, apply `data/eval/report.md` to [model-card-5c.md](model-card-5c.md) with the helper in the [Thu 24 Dec wrap-up checklist](#thu-24-dec-wrap-up-checklist); don't paste by hand.
+
+**7. Drop `grt_restore` and check the live stack.** Read the database name twice before pressing enter:
+
+```sh
+D exec -T timescale psql -U grt -d postgres -c "DROP DATABASE grt_restore WITH (FORCE);"
+df -h ~                                       # real Mac free space is back (may take a minute)
+rm -f ~/grt-restore-eval/*.list ~/grt-restore-eval/catalog.sql   # only if you used step 3-low
+cd ~/grt-deploy && ops/box-status.sh          # heartbeat fresh, everything still up
+```
+
+### Thu 24 Dec wrap-up checklist
+
+Copy-paste steps for Thu 24 Dec on Aaron's Mac, after the [Wed 23 Dec runbook](#wed-23-dec-runbook) has written `data/eval/report.md`. They work in zsh and bash. **Never invent, estimate or round a figure.** Every number comes from `report.md`, `grt-latency`, Grafana or `quality.status` output, together with its date window. Anything not measured stays a placeholder. Model figures are **preliminary** (December, exam-period skew) until the January re-evaluation replaces them. The live stack stays up the whole time, and nothing below stops or restarts it.
+
+If the Wed run didn't happen, or preflight said NOT READY, skip steps 1–2. The card stays all `TBD`, and the reason goes in the progress note. Steps 3–6 still apply.
+
+**1. Apply the report to the model card.** Run this in your working checkout, not `~/grt-deploy`. On macOS, `brew install libomp` (free) must already be done, as in the runbook's step 0. Otherwise LightGBM fails and the `uv run pytest` in step 2 fails with it. If you exported to another directory (for example `data/eval-1223`), use that path:
+
+```sh
+cd ~/Desktop/coding/grt && git checkout stage/5c-gbt && git pull --ff-only && uv sync --locked
+uv run python -m model.eval.markdown data/eval/report.md --apply-card docs/model-card-5c.md
+git diff --stat docs/model-card-5c.md          # only the card changes
+git diff docs/model-card-5c.md                  # every change sits between a BEGIN and an END marker
+```
+
+The helper replaces the Setup and totals, Slices and Folds blocks between their `BEGIN`/`END` markers with the matching sections of `report.md`, unchanged. It keeps everything else and writes atomically. Running it again with the same report changes nothing. If it refuses (a missing or malformed marker, or a missing report section), it writes nothing. Fix the marker or re-render with `uv run python -m model.eval.markdown data/eval/report.json --out data/eval/report.md --force`. Don't paste tables by hand.
+
+**2. Record the promotion decision, then test and commit.** In `docs/model-card-5c.md`, replace the `TBD` line under `## Promotion decision` with the decision and one sentence of reasoning, read from the priority slice (`ion_301_uw_station`) on the matched set. Suggested rule (your call): show `gbt` next to GRT only if its MAE there is lower than GRT's. Quote cells exactly as printed. Add a changelog line: `24 Dec 2026: blocks applied from data/eval/report.md (generated at <the card's "generated at" cell>); promotion decision recorded.` The card tests accept only an all-`TBD` card or a fully filled one with the decision recorded, so a half-filled card fails:
+
+```sh
+uv run pytest -q && uv run ruff check .
+git add docs/model-card-5c.md && git commit -m "docs: fill the stage 5c model card from the 23 dec report"
+git push                                        # updates PR #36; never add data/eval/*
+```
+
+**3. Ingest latency and weekly predictions (`grt-latency`).** TimescaleDB has no host port on the Mac, so this runs inside the processor container. It is read-only. Pick a named window that starts on or after the first stored timing:
+
+```sh
+export COMPOSE_PROJECT_NAME=grt-prod
+D() { docker compose -p grt-prod -f ~/grt-deploy/docker-compose.prod.yml "$@"; }
+D exec -T timescale psql -U grt -d grt -Atc "SELECT min(fetched_at), max(fetched_at), count(*) FROM ingest_timings"
+D exec -T processor /app/.venv/bin/python -m quality.ingest_latency --since 2026-12-16 --until 2026-12-24
+```
+
+Move `--since` to the first full day the first query shows. Quote p50/p99 with the stage name (`stream_to_commit`, `process` or fetch → commit) and the window, as [contracts.md](contracts.md#ingest-latency) defines them.
+
+**4. Prometheus and Grafana (localhost only).** These are the checks from [deploy.md §12](deploy.md#12-monitoring-prometheus--grafana-localhost-only):
+
+```sh
+curl -fsS http://127.0.0.1:9090/-/ready
+curl -fsS http://127.0.0.1:3000/api/health
+curl -s http://127.0.0.1:9090/api/v1/targets | python3 -c 'import json,sys; [print(t["labels"]["job"], t["health"]) for t in json.load(sys.stdin)["data"]["activeTargets"]]'
+open http://127.0.0.1:3000                      # dashboard "GRT pipeline"
+```
+
+On the dashboard, set a named range that starts after monitoring first started (15 Dec or later) and ends now. Write down the uptime panels (wall-clock: minutes the Mac slept count as down), the entities/throughput panels and the predictions-per-week panel. Each one needs its range, and a screenshot is a good idea. For latency, quote `grt-latency` (step 3), not the interpolated panel percentiles.
+
+**5. Recorder coverage, static refresh and the expiry alert.** These must keep working after today. The bus zip in use runs through **25 Apr 2027**, the 7-day alert fires about 18 Apr 2027, and the next bus zip must load before 25 Apr 2027:
+
+```sh
+cd ~/grt-deploy && ops/box-status.sh            # heartbeat < 120 s; static-refresh and watchdog Up; one archive writer
+D exec -T watchdog /app/.venv/bin/python -m quality.status --archive /archive
+D logs --tail=20 static-refresh                 # the --daily loop ran recently without errors
+ops/smoke.sh "$(cat ~/grt-deploy-state/tunnel-url.txt)" --test-alert   # a [TEST] page arrives in Discord
+```
+
+`quality.status` must show `static.bus_static.service_end` = `"2027-04-25"` and `"healthy": true`. The smoke test must report `test_alert.delivered: true`. If `GRT_ALERT_WEBHOOK` isn't set yet, set a free Discord incoming webhook as in [deploy.md](deploy.md) before you leave. Without it, the 18 Apr 2027 expiry alert is only logged. Recorder coverage: only re-measure with the 15 Dec method (the share of 30-second slots with a recorded snapshot in `~/grt-archive/manifest/*.jsonl`, over a named window). If you don't re-measure, leave the README's dated 25 Nov – 15 Dec figure as it is.
+
+**6. README metrics and resume bullets.** Fill the README metrics and the bullet placeholders in [plan.md §10](plan.md#10-metrics-for-resume-bullets-placeholders-only) only from steps 1–5. Each figure gets its source and window, for example `p99 stream_to_commit … ms (grt-latency, 16–23 Dec 2026)`. Label the model figures *preliminary (December; January in-term re-evaluation pending)*. Use "cutting arrival-time error by [Z%]" only if the matched comparison shows a reduction. Leave the user count unfilled unless you measured it. Commit with `docs:` and push.
+
+**7. Merge PR #36** once the card is filled (or deliberately left `TBD` with the reason noted) and CI is green:
+
+```sh
+gh pr checks 36                                 # every check passes
+gh pr merge 36 --merge                          # merge commit, so stage/5c-gbt lands --no-ff
+```
+
+If the checks never started because the private repo's free GitHub Actions minutes ran out (December 2026; they reset on 1 Jan 2027), don't buy minutes or add a credit card. Re-run the checks after the reset (`gh run rerun <run-id>` from `gh run list --branch stage/5c-gbt`), and merge once they are green. Until then, local `uv run pytest -q && uv run ruff check .` results are the only evidence, and they don't count as the merge gate.
+
+`~/grt-deploy` doesn't need a pull or a restart for this merge. Stage 5c only adds offline model and eval code.
+
+**After 24 Dec.** The live stack on the Mac keeps running: poller, processor, daily static refresh, watchdog (staleness and expiry alerts), API, proxy, tunnel, backups, Prometheus and Grafana. The archive writer keeps running too. Keep the Mac plugged in with the lid open, because every sleep is a recording gap that can't be recovered. **Mon 11 Jan 2027:** the planned in-term re-evaluation ([plan.md](plan.md#january-in-term-re-evaluation--from-mon-11-jan-2027-planned-after-the-24-dec-project-end)). It uses the same harness, lead (600 s), staleness cap (300 s) and predictors, with test dates on in-term January weekdays and training only on earlier days. Run it with a fresh dump through the Wed runbook and this checklist. It replaces the preliminary figures, keeps December and holiday as labelled slices, and is the only source for the final model resume bullet. Re-post the UW page when Winter term starts ([plan.md §11](plan.md#11-getting-real-users)). The user-count bullet can only come from measurements taken after that post.
+
 ## Stage 5d: UW page polish + launch (page Sun 6 Dec; launch Mon 7 Dec; was Fri 4 / Sat 5 Dec)
 
 Build the "Is my bus late?" page with UW presets. Post the launch on X and in the README on Mon 7 Dec, the day before classes end. Freeze resume numbers from Grafana and the model card during the 24 Dec wrap-up; model figures stay preliminary until the January re-evaluation. Re-post on 11 Jan 2027.

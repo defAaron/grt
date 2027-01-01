@@ -22,6 +22,9 @@ dependencies = [
 grt-fetch = "ingest.fetch:main"
 grt-baseline = "model.baseline:main"
 grt-latency = "quality.ingest_latency:main"
+grt-eval = "model.eval.__main__:main"
+grt-features = "model.features.core:main"
+grt-export-eval = "model.eval.export:main"
 
 [dependency-groups]
 dev = [
@@ -30,10 +33,21 @@ dev = [
   "ruff>=0.6",
   "httpx>=0.27",
   "pyyaml>=6",
+  {include-group = "ml"},
+]
+# Stage 5c gradient-boosted tree (model/gbt/). Pulled in by dev (CI, local), never by the
+# production image, which syncs with --no-dev.
+ml = [
+  "lightgbm>=4.5",
+  "numpy>=1.26",
 ]
 
 [tool.setuptools.packages.find]
 include = ["common*", "recorder*", "ingest*", "processor*", "quality*", "api*", "model*"]
+
+[tool.setuptools.package-data]
+# The frozen Stage 5c split is the harness's default --spec; installed copies need it too.
+"model.eval" = ["frozen_split.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
